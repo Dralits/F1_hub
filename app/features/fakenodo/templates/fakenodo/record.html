@@ -1,0 +1,78 @@
+{% extends "base_template.html" %}
+
+{% block title %}Fakenodo record {{ deposition.id }}{% endblock %}
+
+{% block content %}
+
+    <h1 class="h3 mb-3">{{ deposition.metadata.get('title', '(untitled)') }}</h1>
+
+    {% if deposition.state != 'done' %}
+        <div class="alert alert-warning" role="alert">
+            This deposition is a draft: it has no DOI until it is published.
+        </div>
+    {% endif %}
+
+    <div class="row">
+        <div class="col-12 col-lg-8">
+            <div class="card">
+                <div class="card-body">
+                    <div class="row mb-2">
+                        <div class="col-md-4 col-12"><span class="text-secondary">DOI</span></div>
+                        <div class="col-md-8 col-12" id="fakenodo-doi">{{ deposition.doi or '-' }}</div>
+                    </div>
+                    <div class="row mb-2">
+                        <div class="col-md-4 col-12"><span class="text-secondary">Concept DOI</span></div>
+                        <div class="col-md-8 col-12">{{ deposition.conceptdoi or '-' }}</div>
+                    </div>
+                    <div class="row mb-2">
+                        <div class="col-md-4 col-12"><span class="text-secondary">Version</span></div>
+                        <div class="col-md-8 col-12">{{ deposition.version }}</div>
+                    </div>
+                    {% if deposition.metadata.get('description') %}
+                        <div class="row mb-2">
+                            <div class="col-md-4 col-12"><span class="text-secondary">Description</span></div>
+                            <div class="col-md-8 col-12">{{ deposition.metadata.description }}</div>
+                        </div>
+                    {% endif %}
+                    {% if deposition.metadata.get('creators') %}
+                        <div class="row mb-2">
+                            <div class="col-md-4 col-12"><span class="text-secondary">Creators</span></div>
+                            <div class="col-md-8 col-12">
+                                {{ deposition.metadata.creators | map(attribute='name') | join('; ') }}
+                            </div>
+                        </div>
+                    {% endif %}
+                    <div class="row mb-2">
+                        <div class="col-md-4 col-12"><span class="text-secondary">Files</span></div>
+                        <div class="col-md-8 col-12">
+                            {% for file in deposition.files %}
+                                <div>{{ file.filename }} <span class="text-muted">({{ file.filesize }} bytes, md5 {{ file.checksum }})</span></div>
+                            {% else %}
+                                -
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-4">
+            <div class="card">
+                <div class="card-header"><h5 class="card-title mb-0">Versions</h5></div>
+                <div class="card-body">
+                    {% for version in versions|reverse %}
+                        <div class="mb-1">
+                            <a href="{{ url_for('fakenodo.record', deposition_id=version.id) }}">Version {{ version.version }}</a>
+                            <span class="text-muted">{{ version.doi }}</span>
+                        </div>
+                    {% else %}
+                        <p class="card-text">Not published yet.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <a href="{{ url_for('fakenodo.index') }}">Back to all depositions</a>
+
+{% endblock %}

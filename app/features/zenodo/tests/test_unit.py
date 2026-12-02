@@ -6,8 +6,9 @@ these tests only exercise configuration logic.
 """
 
 import pytest
+from flask import Flask
 
-from app.features.zenodo.services import ZenodoService
+from app.features.zenodo.services import ZenodoService, get_zenodo_record_url
 
 pytestmark = pytest.mark.unit
 
@@ -60,7 +61,46 @@ def test_access_token_is_read_from_the_environment(monkeypatch):
     assert service.headers == {"Content-Type": "application/json"}
 
 
-def test_missing_access_token_leaves_the_param_empty(monkeypatch):
+def test_missing_access_token_sends_no_token_param(monkeypatch):
     service = _service(monkeypatch, FLASK_ENV="development")
     assert service.ZENODO_ACCESS_TOKEN is None
-    assert service.params == {"access_token": None}
+    assert service.params == {}
+
+
+# --------------------------------------------------------------------------
+# Record URL, built from ZENODO_API_URL (Zenodo, its sandbox or fakenodo)
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "env, expected",
+    [
+        ({"FLASK_ENV": "production"}, "https://zenodo.org/records/7"),
+        ({"FLASK_ENV": "development"}, "https://sandbox.zenodo.org/records/7"),
+        (
+            {"ZENODO_API_URL": "http://localhost:5000/fakenodo/api/deposit/depositions"},
+            "http://localhost:5000/fakenodo/records/7",
+        ),
+        ({"ZENODO_API_URL": "https://zenodo.example.org/"}, "https://zenodo.example.org/records/7"),
+    ],
+)
+def test_record_url_follows_the_configured_api(monkeypatch, env, expected):
+    _service(monkeypatch, **env)  # resets the environment
+
+    assert get_zenodo_record_url(7) == expected
+
+
+def test_record_url_of_a_loopback_api_uses_the_host_of_the_request(monkeypatch):
+    # In the dev container the app calls fakenodo on localhost:5000, but the
+    # browser reaches the app through nginx on another host and port.
+    _service(monkeypatch, ZENODO_API_URL="http://localhost:5000/fakenodo/api/deposit/depositions")
+
+    with Flask(__name__).test_request_context(base_url="http://uvlhub.test:8080"):
+        assert get_zenodo_record_url(7) == "http://uvlhub.test:8080/fakenodo/records/7"
+
+
+def test_record_url_of_a_public_api_ignores_the_request_host(monkeypatch):
+    _service(monkeypatch, FLASK_ENV="production")
+
+    with Flask(__name__).test_request_context(base_url="http://uvlhub.test"):
+        assert get_zenodo_record_url(7) == "https://zenodo.org/records/7"

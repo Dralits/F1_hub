@@ -7,6 +7,7 @@ it discriminates success from failure status codes, and how it parses responses.
 """
 
 import os
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -393,3 +394,101 @@ def test_full_connection_reports_a_failed_cleanup_delete(test_app, tmp_path, mon
         assert body["success"] is False
         assert any("delete" in message and "500" in message for message in body["messages"])
         assert not os.path.exists(str(tmp_path / "test_file.txt"))
+
+
+# --------------------------------------------------------------------------
+# update_metadata / create_new_version / delete_file / publish_new_version
+# --------------------------------------------------------------------------
+
+
+def _dataset_stub(title="Sample dataset"):
+    """Only what build_metadata reads; these tests need no database."""
+    meta = SimpleNamespace(
+        title=title,
+        description="A sample dataset description",
+        publication_type=PublicationType.NONE,
+        tags=None,
+        authors=[Author(name="Jane Doe")],
+    )
+    return SimpleNamespace(id=1, ds_meta_data=meta)
+
+
+def test_update_metadata_puts_the_dataset_metadata_on_the_deposition():
+    service = ZenodoService()
+    with patch("app.features.zenodo.services.requests") as requests_mock:
+        requests_mock.put.return_value = _response(200, {"id": 11, "doi": "10.5281/zenodo.11"})
+        assert service.update_metadata(11, _dataset_stub(title="New title")) == {
+            "id": 11,
+            "doi": "10.5281/zenodo.11",
+        }
+
+    url, kwargs = requests_mock.put.call_args[0][0], requests_mock.put.call_args[1]
+    assert url == f"{service.ZENODO_API_URL}/11"
+    assert kwargs["json"]["metadata"]["title"] == "New title"
+    assert kwargs["params"] == service.params
+
+
+def test_update_metadata_raises_on_error_status():
+    service = ZenodoService()
+    with patch("app.features.zenodo.services.requests") as requests_mock:
+        requests_mock.put.return_value = _response(400, {"message": "bad"})
+        with pytest.raises(Exception, match="Failed to update deposition metadata"):
+            service.update_metadata(11, _dataset_stub())
+
+
+def test_create_new_version_follows_latest_draft():
+    service = ZenodoService()
+    original = {"id": 11, "links": {"latest_draft": "https://zenodo.org/api/deposit/depositions/12"}}
+    with patch("app.features.zenodo.services.requests") as requests_mock:
+        requests_mock.post.return_value = _response(201, original)
+        requests_mock.get.return_value = _response(200, {"id": 12, "state": "unsubmitted"})
+        assert service.create_new_version(11) == {"id": 12, "state": "unsubmitted"}
+
+    assert requests_mock.post.call_args[0][0] == f"{service.ZENODO_API_URL}/11/actions/newversion"
+    assert requests_mock.get.call_args[0][0] == f"{service.ZENODO_API_URL}/12"
+
+
+def test_create_new_version_raises_on_error_status():
+    service = ZenodoService()
+    with patch("app.features.zenodo.services.requests") as requests_mock:
+        requests_mock.post.return_value = _response(400, {"message": "not published"})
+        with pytest.raises(Exception, match="Failed to create a new version"):
+            service.create_new_version(11)
+
+
+def test_delete_file_deletes_the_file_of_the_deposition():
+    service = ZenodoService()
+    with patch("app.features.zenodo.services.requests") as requests_mock:
+        requests_mock.delete.return_value = _response(204)
+        service.delete_file(12, "abc")
+
+    requests_mock.delete.assert_called_once_with(f"{service.ZENODO_API_URL}/12/files/abc", params=service.params)
+
+
+def test_delete_file_raises_on_error_status():
+    service = ZenodoService()
+    with patch("app.features.zenodo.services.requests") as requests_mock:
+        requests_mock.delete.return_value = _response(404)
+        with pytest.raises(Exception, match="Failed to delete file"):
+            service.delete_file(12, "abc")
+
+
+def test_publish_new_version_replaces_the_files_and_publishes_the_draft():
+    service = ZenodoService()
+    dataset, feature_models = _dataset_stub(), [object(), object()]
+    draft = {"id": 12, "files": [{"id": "old-1"}, {"id": "old-2"}]}
+    published = {"id": 12, "doi": "10.5281/zenodo.12"}
+
+    with (
+        patch.object(service, "create_new_version", return_value=draft) as new_version,
+        patch.object(service, "delete_file") as delete_file,
+        patch.object(service, "upload_file") as upload_file,
+        patch.object(service, "publish_deposition", return_value=published) as publish,
+    ):
+        assert service.publish_new_version(dataset, 11, feature_models, user="owner") == published
+
+    new_version.assert_called_once_with(11)
+    assert [c.args for c in delete_file.call_args_list] == [(12, "old-1"), (12, "old-2")]
+    assert [c.args for c in upload_file.call_args_list] == [(dataset, 12, fm) for fm in feature_models]
+    assert all(c.kwargs == {"user": "owner"} for c in upload_file.call_args_list)
+    publish.assert_called_once_with(12)

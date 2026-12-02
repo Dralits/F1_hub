@@ -1,0 +1,53 @@
+{% extends "base_template.html" %}
+
+{% block title %}Fakenodo{% endblock %}
+
+{% block content %}
+
+    <h1 class="h3 mb-3">Fakenodo depositions</h1>
+
+    <p class="text-muted">
+        Fakenodo simulates the Zenodo deposition API for development and testing.
+        Nothing here is published on Zenodo and its DOIs do not resolve.
+    </p>
+
+    <div class="col-12">
+        <div class="card">
+            <div class="card-body">
+                {% if depositions %}
+                    <table class="table">
+                        <thead>
+                        <tr>
+                            <th>Id</th>
+                            <th>Title</th>
+                            <th>State</th>
+                            <th>Version</th>
+                            <th>DOI</th>
+                            <th>Concept DOI</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        {% for deposition in depositions|reverse %}
+                            <tr>
+                                <td>
+                                    <a href="{{ url_for('fakenodo.record', deposition_id=deposition.id) }}">
+                                        {{ deposition.id }}
+                                    </a>
+                                </td>
+                                <td>{{ deposition.metadata.get('title', '(untitled)') }}</td>
+                                <td>{{ 'published' if deposition.state == 'done' else 'draft' }}</td>
+                                <td>{{ deposition.version }}</td>
+                                <td>{{ deposition.doi or '-' }}</td>
+                                <td>{{ deposition.conceptdoi or '-' }}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                {% else %}
+                    <p class="card-text">No depositions yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+{% endblock %}
