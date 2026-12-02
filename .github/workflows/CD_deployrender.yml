@@ -1,0 +1,41 @@
+# ----------------------------------------------------------------------------
+# Deploy to Render Workflow
+# Triggers the Render Deploy Hook after the "Run Tests" workflow succeeds on a
+# push to main (or manually via workflow_dispatch).
+#
+# Required GitHub Actions secret:
+#   - RENDER_DEPLOY_HOOK_URL: Deploy Hook URL of the F1-hub Web Service
+# ----------------------------------------------------------------------------
+
+name: Deploy to Render
+
+on:
+  workflow_run:
+    workflows:
+      - "Run Tests"
+    types:
+      - completed
+  workflow_dispatch:
+
+jobs:
+  deploy-render:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main'
+      )
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Trigger F1-hub Render Deploy Hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::error::Missing RENDER_DEPLOY_HOOK_URL secret. Configure your Render Deploy Hook URL in GitHub Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          curl --fail --silent --show-error -X POST "$RENDER_DEPLOY_HOOK_URL" >/dev/null
+          echo "Triggered F1-hub deployment on Render."
