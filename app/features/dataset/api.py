@@ -1,6 +1,8 @@
+from flask_restful import abort
 from splent_framework.resources.generic_resource import create_resource
 from splent_framework.serialisers.serializer import Serializer
 
+from app import db
 from app.features.dataset.models import DataSet
 
 file_fields = {"file_id": "id", "file_name": "name", "size": "get_formatted_size"}
@@ -16,7 +18,16 @@ dataset_fields = {
 
 dataset_serializer = Serializer(dataset_fields, related_serializers={"files": file_serializer})
 
-DataSetResource = create_resource(DataSet, dataset_serializer)
+_BaseDataSetResource = create_resource(DataSet, dataset_serializer)
+
+
+class DataSetResource(_BaseDataSetResource):
+    def get(self, id=None):
+        if id is not None:
+            if db.session.get(DataSet, id) is None:
+                abort(404, message="DataSet not found")
+            return super().get(id=id)
+        return super().get()
 
 
 def init_blueprint_api(api):

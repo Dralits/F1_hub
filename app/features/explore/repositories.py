@@ -4,16 +4,15 @@ import unidecode
 from splent_framework.repositories.BaseRepository import BaseRepository
 from sqlalchemy import or_
 
-from app.features.dataset.models import Author, DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import Author, BaseDataset, DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel, FMMetaData
 
 
 class ExploreRepository(BaseRepository):
     def __init__(self):
-        super().__init__(DataSet)
+        super().__init__(BaseDataset)
 
     def filter(self, query="", sorting="newest", publication_type="any", tags=[], **kwargs):
-        # Normalize and remove unwanted characters
         normalized_query = unidecode.unidecode(query).lower()
         cleaned_query = re.sub(r'[,.":\'()\[\]^;!¡¿?]', "", normalized_query)
 
@@ -24,20 +23,27 @@ class ExploreRepository(BaseRepository):
             filters.append(Author.name.ilike(f"%{word}%"))
             filters.append(Author.affiliation.ilike(f"%{word}%"))
             filters.append(Author.orcid.ilike(f"%{word}%"))
+            filters.append(DSMetaData.tags.ilike(f"%{word}%"))
             filters.append(FMMetaData.uvl_filename.ilike(f"%{word}%"))
             filters.append(FMMetaData.title.ilike(f"%{word}%"))
             filters.append(FMMetaData.description.ilike(f"%{word}%"))
             filters.append(FMMetaData.publication_doi.ilike(f"%{word}%"))
             filters.append(FMMetaData.tags.ilike(f"%{word}%"))
-            filters.append(DSMetaData.tags.ilike(f"%{word}%"))
 
         datasets = (
-            self.model.query.join(DataSet.ds_meta_data)
+            self.model.query.join(BaseDataset.ds_meta_data)
             .join(DSMetaData.authors)
-            .join(DataSet.feature_models)
-            .join(FeatureModel.fm_meta_data)
+            .outerjoin(FeatureModel, FeatureModel.data_set_id == BaseDataset.id)
+            .outerjoin(FMMetaData, FeatureModel.fm_meta_data_id == FMMetaData.id)
             .filter(or_(*filters))
-            .filter(DSMetaData.dataset_doi.isnot(None))  # Exclude datasets with empty dataset_doi
+            .filter(DSMetaData.dataset_doi.isnot(None))
+            .filter(
+                or_(
+                    BaseDataset.dataset_type != "uvl",
+                    FeatureModel.id.isnot(None),
+                )
+            )
+            .distinct()
         )
 
         if publication_type != "any":
@@ -53,10 +59,9 @@ class ExploreRepository(BaseRepository):
         if tags:
             datasets = datasets.filter(or_(*(DSMetaData.tags.ilike(f"%{tag}%") for tag in tags)))
 
-        # Order by created_at
         if sorting == "oldest":
-            datasets = datasets.order_by(self.model.created_at.asc())
+            datasets = datasets.order_by(self.model.created_at.asc(), self.model.id.asc())
         else:
-            datasets = datasets.order_by(self.model.created_at.desc())
+            datasets = datasets.order_by(self.model.created_at.desc(), self.model.id.desc())
 
         return datasets.all()

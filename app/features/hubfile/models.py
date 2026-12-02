@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
 
 from flask import request
+from sqlalchemy import event
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet
+from app.features.dataset.models import BaseDataset
 
 
 class Hubfile(db.Model):
@@ -13,7 +14,8 @@ class Hubfile(db.Model):
     name = db.Column(db.String(120), nullable=False)
     checksum = db.Column(db.String(120), nullable=False)
     size = db.Column(db.Integer, nullable=False)
-    feature_model_id = db.Column(db.Integer, db.ForeignKey("feature_model.id"), nullable=False)
+    data_set_id = db.Column(db.Integer, db.ForeignKey("data_set.id"), nullable=False)
+    feature_model_id = db.Column(db.Integer, db.ForeignKey("feature_model.id"), nullable=True)
 
     def get_formatted_size(self):
         from app.features.dataset.services import SizeService
@@ -25,7 +27,7 @@ class Hubfile(db.Model):
 
         return HubfileService().get_owner_user_by_hubfile(self)
 
-    def get_dataset(self) -> DataSet:
+    def get_dataset(self) -> BaseDataset:
         from app.features.hubfile.services import HubfileService
 
         return HubfileService().get_dataset_by_hubfile(self)
@@ -47,6 +49,23 @@ class Hubfile(db.Model):
 
     def __repr__(self):
         return f"File<{self.id}>"
+
+
+@event.listens_for(Hubfile, "before_insert")
+def _populate_hubfile_dataset_id(mapper, connection, target):
+    if target.data_set_id is not None:
+        return
+    if target.feature_model is not None and target.feature_model.data_set_id is not None:
+        target.data_set_id = target.feature_model.data_set_id
+        return
+    if target.feature_model_id is not None:
+        from app.features.featuremodel.models import FeatureModel
+
+        ds_id = connection.execute(
+            db.select(FeatureModel.data_set_id).where(FeatureModel.id == target.feature_model_id)
+        ).scalar()
+        if ds_id is not None:
+            target.data_set_id = ds_id
 
 
 class HubfileViewRecord(db.Model):

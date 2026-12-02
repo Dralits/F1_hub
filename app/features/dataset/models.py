@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 
 from flask import request
@@ -64,21 +64,34 @@ class DSMetaData(db.Model):
     authors = db.relationship("Author", backref="ds_meta_data", lazy=True, cascade="all, delete")
 
 
-class DataSet(db.Model):
+class BaseDataset(db.Model):
+    __tablename__ = "data_set"
+
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
-
     ds_meta_data_id = db.Column(db.Integer, db.ForeignKey("ds_meta_data.id"), nullable=False)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    dataset_type = db.Column(db.String(50), nullable=False, default="base")
 
     ds_meta_data = db.relationship("DSMetaData", backref=db.backref("data_set", uselist=False))
-    feature_models = db.relationship("FeatureModel", backref="data_set", lazy=True, cascade="all, delete")
+    hubfiles = db.relationship("Hubfile", backref="data_set", lazy=True, cascade="all, delete-orphan")
+
+    __mapper_args__ = {
+        "polymorphic_identity": "base",
+        "polymorphic_on": dataset_type,
+    }
 
     def name(self):
         return self.ds_meta_data.title
 
+    def get_dataset_type_label(self) -> str:
+        return "Dataset"
+
+    def get_zenodo_keywords(self) -> list[str]:
+        return ["f1hub"]
+
     def files(self):
-        return [file for fm in self.feature_models for file in fm.files]
+        return list(self.hubfiles)
 
     def delete(self):
         db.session.delete(self)
@@ -96,10 +109,12 @@ class DataSet(db.Model):
         return None
 
     def get_files_count(self):
-        return sum(len(fm.files) for fm in self.feature_models)
+        files = self.files() if hasattr(self, "files") else [file for fm in self.feature_models for file in fm.files]
+        return len(files)
 
     def get_file_total_size(self):
-        return sum(file.size for fm in self.feature_models for file in fm.files)
+        files = self.files() if hasattr(self, "files") else [file for fm in self.feature_models for file in fm.files]
+        return sum(file.size for file in files)
 
     def get_file_total_size_for_human(self):
         from app.features.dataset.services import SizeService
@@ -115,6 +130,7 @@ class DataSet(db.Model):
         return {
             "title": self.ds_meta_data.title,
             "id": self.id,
+            "dataset_type": self.dataset_type,
             "created_at": self.created_at,
             "created_at_timestamp": int(self.created_at.timestamp()),
             "description": self.ds_meta_data.description,
@@ -126,22 +142,57 @@ class DataSet(db.Model):
             "url": self.get_uvlhub_doi(),
             "download": f'{request.host_url.rstrip("/")}/dataset/download/{self.id}',
             "zenodo": self.get_zenodo_url(),
-            "files": [file.to_dict() for fm in self.feature_models for file in fm.files],
+            "files": [file.to_dict() for file in self.files()],
             "files_count": self.get_files_count(),
             "total_size_in_bytes": self.get_file_total_size(),
             "total_size_in_human_format": self.get_file_total_size_for_human(),
         }
 
     def __repr__(self):
-        return f"DataSet<{self.id}>"
+        return f"BaseDataset<{self.id}, type={self.dataset_type}>"
+
+
+class UVLDataset(BaseDataset):
+    __tablename__ = "uvl_dataset"
+
+    id = db.Column(db.Integer, db.ForeignKey("data_set.id"), primary_key=True)
+    feature_models = db.relationship(
+        "FeatureModel",
+        backref=db.backref("data_set", lazy=True),
+        lazy=True,
+        cascade="all, delete-orphan",
+    )
+
+    __mapper_args__ = {
+        "polymorphic_identity": "uvl",
+    }
+
+    def get_dataset_type_label(self) -> str:
+        return "UVL"
+
+    def get_zenodo_keywords(self) -> list[str]:
+        return ["uvlhub"]
+
+    def files(self):
+        hubfiles = getattr(self, "hubfiles", None)
+        if hubfiles:
+            return list(hubfiles)
+        return [file for fm in self.feature_models for file in fm.files]
+
+    def __repr__(self):
+        return f"UVLDataset<{self.id}>"
+
+
+# Backward-compatible alias for existing imports and tests
+DataSet = UVLDataset
 
 
 class DSDownloadRecord(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
     dataset_id = db.Column(db.Integer, db.ForeignKey("data_set.id"))
-    download_date = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
-    download_cookie = db.Column(db.String(36), nullable=False)  # Assuming UUID4 strings
+    download_date = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    download_cookie = db.Column(db.String(36), nullable=False)
 
     def __repr__(self):
         return (
@@ -156,8 +207,8 @@ class DSViewRecord(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
     dataset_id = db.Column(db.Integer, db.ForeignKey("data_set.id"))
-    view_date = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
-    view_cookie = db.Column(db.String(36), nullable=False)  # Assuming UUID4 strings
+    view_date = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    view_cookie = db.Column(db.String(36), nullable=False)
 
     def __repr__(self):
         return f"<View id={self.id} dataset_id={self.dataset_id} date={self.view_date} cookie={self.view_cookie}>"

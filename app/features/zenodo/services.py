@@ -9,8 +9,8 @@ from flask_login import current_user
 from splent_framework.configuration.configuration import uploads_folder_name
 from splent_framework.services.BaseService import BaseService
 
-from app.features.dataset.models import DataSet
-from app.features.featuremodel.models import FeatureModel
+from app.features.dataset.models import BaseDataset
+from app.features.hubfile.models import Hubfile
 from app.features.zenodo.repositories import ZenodoRepository
 
 logger = logging.getLogger(__name__)
@@ -70,35 +70,19 @@ class ZenodoService(BaseService):
         self.params = {"access_token": self.ZENODO_ACCESS_TOKEN} if self.ZENODO_ACCESS_TOKEN else {}
 
     def test_connection(self) -> bool:
-        """
-        Test the connection with Zenodo.
-
-        Returns:
-            bool: True if the connection is successful, False otherwise.
-        """
         response = requests.get(self.ZENODO_API_URL, params=self.params, headers=self.headers)
         return response.status_code == 200
 
     def test_full_connection(self) -> Response:
-        """
-        Test the connection with Zenodo by creating a deposition, uploading an empty test file, and deleting the
-        deposition.
-
-        Returns:
-            bool: True if the connection, upload, and deletion are successful, False otherwise.
-        """
-
         success = True
-        messages = []  # List to store messages
+        messages = []
 
-        # Create a test file
         working_dir = os.getenv("WORKING_DIR", "")
         file_path = os.path.join(working_dir, "test_file.txt")
         with open(file_path, "w") as f:
             f.write("This is a test file with some content.")
 
         try:
-            # Step 1: Create a deposition on Zenodo
             data = {
                 "metadata": {
                     "title": "Test Deposition",
@@ -122,7 +106,6 @@ class ZenodoService(BaseService):
 
             deposition_id = response.json()["id"]
 
-            # Step 2: Upload a test file to the deposition
             data = {"name": "test_file.txt"}
             publish_url = f"{self.ZENODO_API_URL}/{deposition_id}/files"
             with open(file_path, "rb") as file:
@@ -136,7 +119,6 @@ class ZenodoService(BaseService):
                 messages.append(f"Failed to upload test file to Zenodo. Response code: {response.status_code}")
                 success = False
 
-            # Step 3: Delete the deposition
             response = requests.delete(f"{self.ZENODO_API_URL}/{deposition_id}", params=self.params)
 
             if response.status_code != 204:
@@ -149,28 +131,12 @@ class ZenodoService(BaseService):
         return jsonify({"success": success, "messages": messages})
 
     def get_all_depositions(self) -> dict:
-        """
-        Get all depositions from Zenodo.
-
-        Returns:
-            dict: The response in JSON format with the depositions.
-        """
         response = requests.get(self.ZENODO_API_URL, params=self.params, headers=self.headers)
         if response.status_code != 200:
             raise Exception("Failed to get depositions")
         return response.json()
 
-    def create_new_deposition(self, dataset: DataSet) -> dict:
-        """
-        Create a new deposition in Zenodo.
-
-        Args:
-            dataset (DataSet): The DataSet object containing the metadata of the deposition.
-
-        Returns:
-            dict: The response in JSON format with the details of the created deposition.
-        """
-
+    def create_new_deposition(self, dataset: BaseDataset) -> dict:
         logger.info("Dataset sending to Zenodo...")
         logger.info(f"Publication type...{dataset.ds_meta_data.publication_type.value}")
 
@@ -182,9 +148,10 @@ class ZenodoService(BaseService):
             raise Exception(error_message)
         return response.json()
 
-    def build_metadata(self, dataset: DataSet) -> dict:
+    def build_metadata(self, dataset: BaseDataset) -> dict:
         """The Zenodo ``metadata`` object describing a dataset."""
         publication_type = dataset.ds_meta_data.publication_type.value
+        extra_keywords = dataset.get_zenodo_keywords() if hasattr(dataset, "get_zenodo_keywords") else ["uvlhub"]
         return {
             "title": dataset.ds_meta_data.title,
             "upload_type": "dataset" if publication_type == "none" else "publication",
@@ -199,13 +166,15 @@ class ZenodoService(BaseService):
                 for author in dataset.ds_meta_data.authors
             ],
             "keywords": (
-                ["uvlhub"] if not dataset.ds_meta_data.tags else dataset.ds_meta_data.tags.split(", ") + ["uvlhub"]
+                extra_keywords
+                if not dataset.ds_meta_data.tags
+                else dataset.ds_meta_data.tags.split(", ") + extra_keywords
             ),
             "access_right": "open",
             "license": "CC-BY-4.0",
         }
 
-    def update_metadata(self, deposition_id: int, dataset: DataSet) -> dict:
+    def update_metadata(self, deposition_id: int, dataset: BaseDataset) -> dict:
         """Send a dataset's current metadata to an existing deposition.
 
         Only metadata changes, so the deposition keeps its DOI. Real Zenodo
@@ -239,7 +208,7 @@ class ZenodoService(BaseService):
         if response.status_code != 204:
             raise Exception(f"Failed to delete file {file_id} from deposition {deposition_id}")
 
-    def publish_new_version(self, dataset: DataSet, deposition_id: int, feature_models, user=None) -> dict:
+    def publish_new_version(self, dataset: BaseDataset, deposition_id: int, feature_models, user=None) -> dict:
         """Publish the dataset's current files as a new version of a deposition.
 
         This is what changing the files of a published dataset takes: a new
@@ -255,22 +224,15 @@ class ZenodoService(BaseService):
             self.upload_file(dataset, draft["id"], feature_model, user=user)
         return self.publish_deposition(draft["id"])
 
-    def upload_file(self, dataset: DataSet, deposition_id: int, feature_model: FeatureModel, user=None) -> dict:
-        """
-        Upload a file to a deposition in Zenodo.
+    def upload_file(self, dataset: BaseDataset, deposition_id: int, file_obj: Hubfile, user=None) -> dict:
+        if isinstance(file_obj, Hubfile):
+            filename = file_obj.name
+        else:
+            filename = file_obj.fm_meta_data.uvl_filename
 
-        Args:
-            deposition_id (int): The ID of the deposition in Zenodo.
-            feature_model (FeatureModel): The FeatureModel object representing the feature model.
-            user (FeatureModel): The User object representing the file owner.
-
-        Returns:
-            dict: The response in JSON format with the details of the uploaded file.
-        """
-        uvl_filename = feature_model.fm_meta_data.uvl_filename
-        data = {"name": uvl_filename}
+        data = {"name": filename}
         user_id = current_user.id if user is None else user.id
-        file_path = os.path.join(uploads_folder_name(), f"user_{str(user_id)}", f"dataset_{dataset.id}/", uvl_filename)
+        file_path = os.path.join(uploads_folder_name(), f"user_{str(user_id)}", f"dataset_{dataset.id}/", filename)
 
         publish_url = f"{self.ZENODO_API_URL}/{deposition_id}/files"
         with open(file_path, "rb") as file:
@@ -281,15 +243,6 @@ class ZenodoService(BaseService):
         return response.json()
 
     def publish_deposition(self, deposition_id: int) -> dict:
-        """
-        Publish a deposition in Zenodo.
-
-        Args:
-            deposition_id (int): The ID of the deposition in Zenodo.
-
-        Returns:
-            dict: The response in JSON format with the details of the published deposition.
-        """
         publish_url = f"{self.ZENODO_API_URL}/{deposition_id}/actions/publish"
         response = requests.post(publish_url, params=self.params, headers=self.headers)
         if response.status_code != 202:
@@ -297,15 +250,6 @@ class ZenodoService(BaseService):
         return response.json()
 
     def get_deposition(self, deposition_id: int) -> dict:
-        """
-        Get a deposition from Zenodo.
-
-        Args:
-            deposition_id (int): The ID of the deposition in Zenodo.
-
-        Returns:
-            dict: The response in JSON format with the details of the deposition.
-        """
         deposition_url = f"{self.ZENODO_API_URL}/{deposition_id}"
         response = requests.get(deposition_url, params=self.params, headers=self.headers)
         if response.status_code != 200:
@@ -313,13 +257,4 @@ class ZenodoService(BaseService):
         return response.json()
 
     def get_doi(self, deposition_id: int) -> str:
-        """
-        Get the DOI of a deposition from Zenodo.
-
-        Args:
-            deposition_id (int): The ID of the deposition in Zenodo.
-
-        Returns:
-            str: The DOI of the deposition.
-        """
         return self.get_deposition(deposition_id).get("doi")
