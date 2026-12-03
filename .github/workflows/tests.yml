@@ -114,6 +114,9 @@ jobs:
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
           pip install pytest
 
+      - name: Install Rosemary CLI
+        run: pip install --no-cache-dir -e ./rosemary
+
       - name: Prepare environment file
         run: |
           if [ -f .env.example ]; then cp .env.example .env; fi
@@ -121,6 +124,12 @@ jobs:
       - name: Apply database migrations
         run: flask db upgrade
 
+<<<<<<< HEAD
+=======
+      - name: Seed database
+        run: rosemary db:seed -y
+
+>>>>>>> fix/ci-seed-selenium
       - name: Start Flask server & run Selenium tests
         run: |
           flask run --host=0.0.0.0 --port=5000 &
