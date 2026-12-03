@@ -130,7 +130,11 @@ jobs:
         run: flask db upgrade
 
       - name: Seed database
-        run: rosemary db:seed -y
+        run: |
+          export PYTHONPATH="$GITHUB_WORKSPACE"
+          export WORKING_DIR="$GITHUB_WORKSPACE/"
+          echo "PYTHONPATH=$PYTHONPATH"
+          rosemary db:seed -y
 
       - name: Start Flask server & run Selenium tests
         run: |
