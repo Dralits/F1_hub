@@ -124,12 +124,9 @@ jobs:
       - name: Apply database migrations
         run: flask db upgrade
 
-<<<<<<< HEAD
-=======
       - name: Seed database
         run: rosemary db:seed -y
 
->>>>>>> fix/ci-seed-selenium
       - name: Start Flask server & run Selenium tests
         run: |
           flask run --host=0.0.0.0 --port=5000 &
