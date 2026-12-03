@@ -3,7 +3,7 @@ import os
 from splent_framework.services.BaseService import BaseService
 
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet
+from app.features.dataset.models import BaseDataset
 from app.features.hubfile.models import Hubfile
 from app.features.hubfile.repositories import (
     HubfileDownloadRecordRepository,
@@ -21,11 +21,10 @@ class HubfileService(BaseService):
     def get_owner_user_by_hubfile(self, hubfile: Hubfile) -> User:
         return self.repository.get_owner_user_by_hubfile(hubfile)
 
-    def get_dataset_by_hubfile(self, hubfile: Hubfile) -> DataSet:
+    def get_dataset_by_hubfile(self, hubfile: Hubfile) -> BaseDataset:
         return self.repository.get_dataset_by_hubfile(hubfile)
 
     def get_path_by_hubfile(self, hubfile: Hubfile) -> str:
-
         hubfile_user = self.get_owner_user_by_hubfile(hubfile)
         hubfile_dataset = self.get_dataset_by_hubfile(hubfile)
         working_dir = os.getenv("WORKING_DIR", "")
@@ -48,7 +47,7 @@ class HubfileService(BaseService):
         return os.path.dirname(self.get_path_by_hubfile(hubfile))
 
     def read_text(self, hubfile: Hubfile) -> str | None:
-        """Read the hubfile's UVL content. Returns ``None`` if the file is missing."""
+        """Read the hubfile's text content. Returns ``None`` if the file is missing."""
         path = self.get_path_by_hubfile(hubfile)
         if not os.path.exists(path):
             return None

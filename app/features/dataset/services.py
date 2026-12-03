@@ -9,7 +9,7 @@ from flask import request
 from splent_framework.services.BaseService import BaseService
 
 from app.features.auth.services import AuthenticationService
-from app.features.dataset.models import DataSet, DSMetaData, DSViewRecord
+from app.features.dataset.models import BaseDataset, DSMetaData, DSViewRecord, UVLDataset
 from app.features.dataset.repositories import (
     AuthorRepository,
     DataSetRepository,
@@ -17,6 +17,7 @@ from app.features.dataset.repositories import (
     DSDownloadRecordRepository,
     DSMetaDataRepository,
     DSViewRecordRepository,
+    UVLDatasetRepository,
 )
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
 from app.features.hubfile.repositories import (
@@ -36,60 +37,16 @@ def calculate_checksum_and_size(file_path):
         return hash_md5, file_size
 
 
-class DataSetService(BaseService):
+class UVLDatasetService(BaseService):
     def __init__(self):
-        super().__init__(DataSetRepository())
+        super().__init__(UVLDatasetRepository())
         self.feature_model_repository = FeatureModelRepository()
         self.author_repository = AuthorRepository()
         self.dsmetadata_repository = DSMetaDataRepository()
         self.fmmetadata_repository = FMMetaDataRepository()
-        self.dsdownloadrecord_repository = DSDownloadRecordRepository()
-        self.hubfiledownloadrecord_repository = HubfileDownloadRecordRepository()
         self.hubfilerepository = HubfileRepository()
-        self.dsviewrecord_repostory = DSViewRecordRepository()
-        self.hubfileviewrecord_repository = HubfileViewRecordRepository()
 
-    def move_feature_models(self, dataset: DataSet):
-        current_user = AuthenticationService().get_authenticated_user()
-        source_dir = current_user.temp_folder()
-
-        working_dir = os.getenv("WORKING_DIR", "")
-        dest_dir = os.path.join(working_dir, "uploads", f"user_{current_user.id}", f"dataset_{dataset.id}")
-
-        os.makedirs(dest_dir, exist_ok=True)
-
-        for feature_model in dataset.feature_models:
-            uvl_filename = feature_model.fm_meta_data.uvl_filename
-            shutil.move(os.path.join(source_dir, uvl_filename), dest_dir)
-
-    def get_synchronized(self, current_user_id: int) -> DataSet:
-        return self.repository.get_synchronized(current_user_id)
-
-    def get_unsynchronized(self, current_user_id: int) -> DataSet:
-        return self.repository.get_unsynchronized(current_user_id)
-
-    def get_unsynchronized_dataset(self, current_user_id: int, dataset_id: int) -> DataSet:
-        return self.repository.get_unsynchronized_dataset(current_user_id, dataset_id)
-
-    def latest_synchronized(self):
-        return self.repository.latest_synchronized()
-
-    def count_synchronized_datasets(self):
-        return self.repository.count_synchronized_datasets()
-
-    def count_authors(self) -> int:
-        return self.author_repository.count()
-
-    def count_dsmetadata(self) -> int:
-        return self.dsmetadata_repository.count()
-
-    def total_dataset_downloads(self) -> int:
-        return self.dsdownloadrecord_repository.total_dataset_downloads()
-
-    def total_dataset_views(self) -> int:
-        return self.dsviewrecord_repostory.total_dataset_views()
-
-    def create_from_form(self, form, current_user) -> DataSet:
+    def create_from_form(self, form, current_user) -> UVLDataset:
         main_author = {
             "name": f"{current_user.profile.surname}, {current_user.profile.name}",
             "affiliation": current_user.profile.affiliation,
@@ -115,30 +72,29 @@ class DataSetService(BaseService):
                     commit=False, data_set_id=dataset.id, fm_meta_data_id=fmmetadata.id
                 )
 
-                # associated files in feature model
                 file_path = os.path.join(current_user.temp_folder(), uvl_filename)
                 checksum, size = calculate_checksum_and_size(file_path)
 
-                file = self.hubfilerepository.create(
-                    commit=False, name=uvl_filename, checksum=checksum, size=size, feature_model_id=fm.id
+                hubfile = self.hubfilerepository.create(
+                    commit=False,
+                    name=uvl_filename,
+                    checksum=checksum,
+                    size=size,
+                    data_set_id=dataset.id,
+                    feature_model_id=fm.id,
                 )
-                fm.files.append(file)
+                fm.files.append(hubfile)
+                dataset.hubfiles.append(hubfile)
+
             self.repository.session.commit()
         except Exception as exc:
-            logger.info(f"Exception creating dataset from form...: {exc}")
+            logger.info(f"Exception creating UVL dataset from form...: {exc}")
             self.repository.session.rollback()
             raise exc
         return dataset
 
-    def update_dsmetadata(self, id, **kwargs):
-        return self.dsmetadata_repository.update(id, **kwargs)
-
     def save_temp_uvl(self, file, current_user) -> dict:
-        """Persist an uploaded UVL file under the current user's temp folder.
-
-        Disambiguates collisions by appending ``" (n)"`` until the name is
-        free. Returns a result dict the route turns into JSON.
-        """
+        """Persist an uploaded UVL file under the current user's temp folder."""
         if not file or not file.filename.endswith(".uvl"):
             return {"status": "error", "code": 400, "message": "No valid file"}
 
@@ -177,25 +133,86 @@ class DataSetService(BaseService):
         os.remove(target)
         return {"status": "ok", "code": 200, "message": "File deleted successfully"}
 
-    def upload_dataset(self, form, current_user) -> dict:
-        """End-to-end dataset upload: persist locally, push to Zenodo, clean up.
 
-        Returns a result dict with ``status`` ("ok" | "partial" | "error") and a
-        ``message`` summarising what happened. The route layer only needs to
-        translate that into a JSON response — none of this orchestration
-        belongs in a request handler.
-        """
-        # ── Persist locally ─────────────────────────────────────────────
+class DataSetService(BaseService):
+    def __init__(self):
+        super().__init__(DataSetRepository())
+        self.uvl_dataset_service = UVLDatasetService()
+        self.feature_model_repository = FeatureModelRepository()
+        self.author_repository = AuthorRepository()
+        self.dsmetadata_repository = DSMetaDataRepository()
+        self.fmmetadata_repository = FMMetaDataRepository()
+        self.dsdownloadrecord_repository = DSDownloadRecordRepository()
+        self.hubfiledownloadrecord_repository = HubfileDownloadRecordRepository()
+        self.hubfilerepository = HubfileRepository()
+        self.dsviewrecord_repostory = DSViewRecordRepository()
+        self.hubfileviewrecord_repository = HubfileViewRecordRepository()
+
+    def move_files(self, dataset: BaseDataset):
+        current_user = AuthenticationService().get_authenticated_user()
+        source_dir = current_user.temp_folder()
+
+        working_dir = os.getenv("WORKING_DIR", "")
+        dest_dir = os.path.join(working_dir, "uploads", f"user_{current_user.id}", f"dataset_{dataset.id}")
+
+        os.makedirs(dest_dir, exist_ok=True)
+
+        for hubfile in dataset.files():
+            shutil.move(os.path.join(source_dir, hubfile.name), dest_dir)
+
+    def move_feature_models(self, dataset: BaseDataset):
+        self.move_files(dataset)
+
+    def get_synchronized(self, current_user_id: int) -> list[BaseDataset]:
+        return self.repository.get_synchronized(current_user_id)
+
+    def get_unsynchronized(self, current_user_id: int) -> list[BaseDataset]:
+        return self.repository.get_unsynchronized(current_user_id)
+
+    def get_unsynchronized_dataset(self, current_user_id: int, dataset_id: int) -> Optional[BaseDataset]:
+        return self.repository.get_unsynchronized_dataset(current_user_id, dataset_id)
+
+    def latest_synchronized(self):
+        return self.repository.latest_synchronized()
+
+    def count_synchronized_datasets(self):
+        return self.repository.count_synchronized_datasets()
+
+    def count_authors(self) -> int:
+        return self.author_repository.count()
+
+    def count_dsmetadata(self) -> int:
+        return self.dsmetadata_repository.count()
+
+    def total_dataset_downloads(self) -> int:
+        return self.dsdownloadrecord_repository.total_dataset_downloads()
+
+    def total_dataset_views(self) -> int:
+        return self.dsviewrecord_repostory.total_dataset_views()
+
+    def create_from_form(self, form, current_user) -> BaseDataset:
+        return self.uvl_dataset_service.create_from_form(form=form, current_user=current_user)
+
+    def update_dsmetadata(self, id, **kwargs):
+        return self.dsmetadata_repository.update(id, **kwargs)
+
+    def save_temp_uvl(self, file, current_user) -> dict:
+        return self.uvl_dataset_service.save_temp_uvl(file=file, current_user=current_user)
+
+    def delete_temp_file(self, filename: str, current_user) -> dict:
+        return self.uvl_dataset_service.delete_temp_file(filename=filename, current_user=current_user)
+
+    def upload_dataset(self, form, current_user, creator_fn=None) -> dict:
+        """End-to-end polymorphic dataset upload: persist locally, push to Zenodo, clean up."""
+        create_fn = creator_fn or self.create_from_form
         try:
-            dataset = self.create_from_form(form=form, current_user=current_user)
+            dataset = create_fn(form=form, current_user=current_user)
             logger.info("Created dataset: %s", dataset)
-            self.move_feature_models(dataset)
+            self.move_files(dataset)
         except Exception as exc:
             logger.exception("Exception while creating dataset locally: %s", exc)
             return {"status": "error", "code": 400, "message": str(exc)}
 
-        # ── Push to Zenodo (best-effort: failure here is "partial") ─────
-        # Imported inside the method to avoid a circular import at module load.
         from app.features.zenodo.services import ZenodoService
 
         zenodo = ZenodoService()
@@ -209,31 +226,23 @@ class DataSetService(BaseService):
             deposition_id = zenodo_data.get("id")
             self.update_dsmetadata(dataset.ds_meta_data_id, deposition_id=deposition_id)
             try:
-                for feature_model in dataset.feature_models:
-                    zenodo.upload_file(dataset, deposition_id, feature_model)
+                for hubfile in dataset.files():
+                    zenodo.upload_file(dataset, deposition_id, hubfile)
                 zenodo.publish_deposition(deposition_id)
                 deposition_doi = zenodo.get_doi(deposition_id)
                 self.update_dsmetadata(dataset.ds_meta_data_id, dataset_doi=deposition_doi)
             except Exception as exc:
-                msg = f"could not upload feature models to Zenodo and update DOI: {exc}"
-                # The local dataset already exists; surface a 200 with a warning.
+                msg = f"could not upload files to Zenodo and update DOI: {exc}"
                 return {"status": "partial", "code": 200, "message": msg}
 
-        # ── Clean up the user's temp folder ─────────────────────────────
         temp_path = current_user.temp_folder()
         if os.path.isdir(temp_path):
             shutil.rmtree(temp_path)
 
         return {"status": "ok", "code": 200, "message": "Everything works!"}
 
-    def build_download_archive(self, dataset: DataSet) -> tuple[str, str]:
-        """Zip the dataset's uploaded files and return ``(zip_path, filename)``.
-
-        ``zip_path`` lives under a fresh tempdir; the caller is responsible for
-        sending it (usually via ``send_from_directory``) — Linux keeps the
-        inode alive until the response stream drains, so the tempdir can be
-        left to OS cleanup.
-        """
+    def build_download_archive(self, dataset: BaseDataset) -> tuple[str, str]:
+        """Zip the dataset's uploaded files and return ``(zip_path, filename)``."""
         import tempfile
         from zipfile import ZipFile
 
@@ -252,7 +261,7 @@ class DataSetService(BaseService):
 
         return tmp_dir, zip_name
 
-    def get_uvlhub_doi(self, dataset: DataSet) -> str:
+    def get_uvlhub_doi(self, dataset: BaseDataset) -> str:
         domain = os.getenv("DOMAIN", "localhost")
         return f"http://{domain}/doi/{dataset.ds_meta_data.dataset_doi}"
 
@@ -296,14 +305,13 @@ class DSViewRecordService(BaseService):
     def __init__(self):
         super().__init__(DSViewRecordRepository())
 
-    def the_record_exists(self, dataset: DataSet, user_cookie: str):
+    def the_record_exists(self, dataset: BaseDataset, user_cookie: str):
         return self.repository.the_record_exists(dataset, user_cookie)
 
-    def create_new_record(self, dataset: DataSet, user_cookie: str) -> DSViewRecord:
+    def create_new_record(self, dataset: BaseDataset, user_cookie: str) -> DSViewRecord:
         return self.repository.create_new_record(dataset, user_cookie)
 
-    def create_cookie(self, dataset: DataSet) -> str:
-
+    def create_cookie(self, dataset: BaseDataset) -> str:
         user_cookie = request.cookies.get("view_cookie")
         if not user_cookie:
             user_cookie = str(uuid.uuid4())
@@ -329,7 +337,6 @@ class DOIMappingService(BaseService):
 
 
 class SizeService:
-
     def __init__(self):
         pass
 

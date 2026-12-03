@@ -29,10 +29,12 @@ browser.
 """
 
 import pytest
+from flask import Flask
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
+from app.features.zenodo.services import get_zenodo_record_url
 from tests.selenium_support import close_driver, get_host_for_selenium_testing, initialize_driver
 
 pytestmark = pytest.mark.e2e
@@ -55,9 +57,14 @@ def _connection_check(driver, host):
     return driver.execute_async_script(FETCH_CONNECTION_CHECK)
 
 
-def _record_url(deposition_id):
-    # Development points at the Zenodo sandbox rather than production.
-    return f"https://sandbox.zenodo.org/records/{deposition_id}"
+def _record_url(host, deposition_id):
+    """The record link the page renders, worked out from the same ZENODO_API_URL.
+
+    Without it, development points at the Zenodo sandbox; pointed at fakenodo,
+    the link is served by the app itself, on the host the browser used.
+    """
+    with Flask(__name__).test_request_context(base_url=host):
+        return get_zenodo_record_url(deposition_id)
 
 
 def test_connection_check_answers_anonymous_callers_with_a_success_flag():
@@ -105,7 +112,7 @@ def test_synchronized_dataset_links_back_to_its_own_zenodo_record():
         for doi, deposition_id in SEEDED_RECORDS.items():
             driver.get(f"{host}/doi/{doi}/")
 
-            expected = _record_url(deposition_id)
+            expected = _record_url(host, deposition_id)
             link = WebDriverWait(driver, 15).until(
                 EC.presence_of_element_located((By.CSS_SELECTOR, f'a[href="{expected}"]')),
             )
@@ -114,7 +121,7 @@ def test_synchronized_dataset_links_back_to_its_own_zenodo_record():
             assert link.get_attribute("target") == "_blank"
             # The page must not advertise a record belonging to another dataset.
             for other_id in set(SEEDED_RECORDS.values()) - {deposition_id}:
-                assert not driver.find_elements(By.CSS_SELECTOR, f'a[href="{_record_url(other_id)}"]')
+                assert not driver.find_elements(By.CSS_SELECTOR, f'a[href="{_record_url(host, other_id)}"]')
     finally:
         close_driver(driver)
 
@@ -127,7 +134,7 @@ def test_dataset_page_labels_the_zenodo_record_row():
         driver.get(f"{host}/doi/{doi}/")
 
         link = WebDriverWait(driver, 15).until(
-            EC.presence_of_element_located((By.CSS_SELECTOR, f'a[href="{_record_url(deposition_id)}"]')),
+            EC.presence_of_element_located((By.CSS_SELECTOR, f'a[href="{_record_url(host, deposition_id)}"]')),
         )
         row = link.find_element(By.XPATH, "ancestor::div[contains(@class, 'row')][1]")
 
