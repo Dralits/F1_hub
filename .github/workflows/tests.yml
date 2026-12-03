@@ -118,6 +118,9 @@ jobs:
         run: |
           if [ -f .env.example ]; then cp .env.example .env; fi
 
+      - name: Apply database migrations
+        run: flask db upgrade
+
       - name: Start Flask server & run Selenium tests
         run: |
           flask run --host=0.0.0.0 --port=5000 &
