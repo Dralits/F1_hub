@@ -2,14 +2,23 @@ import hashlib
 import logging
 import os
 import shutil
+import tempfile
 import uuid
 from typing import Optional
 
 from flask import request
 from splent_framework.services.BaseService import BaseService
+from werkzeug.utils import secure_filename
 
 from app.features.auth.services import AuthenticationService
-from app.features.dataset.models import BaseDataset, DSMetaData, DSViewRecord, UVLDataset
+from app.features.dataset.models import (
+    BaseDataset,
+    DOIMapping,
+    DSMetaData,
+    DSViewRecord,
+    PublicationType,
+    UVLDataset,
+)
 from app.features.dataset.repositories import (
     AuthorRepository,
     DataSetRepository,
@@ -20,6 +29,7 @@ from app.features.dataset.repositories import (
     UVLDatasetRepository,
 )
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
+from app.features.hubfile.models import HubfileDownloadRecord, HubfileViewRecord
 from app.features.hubfile.repositories import (
     HubfileDownloadRecordRepository,
     HubfileRepository,
@@ -240,6 +250,162 @@ class DataSetService(BaseService):
             shutil.rmtree(temp_path)
 
         return {"status": "ok", "code": 200, "message": "Everything works!"}
+
+    @staticmethod
+    def dataset_folder(dataset: BaseDataset) -> str:
+        working_dir = os.getenv("WORKING_DIR", "")
+        return os.path.join(working_dir, "uploads", f"user_{dataset.user_id}", f"dataset_{dataset.id}")
+
+    @staticmethod
+    def is_published(dataset: BaseDataset) -> bool:
+        return bool(dataset.ds_meta_data.deposition_id and dataset.ds_meta_data.dataset_doi)
+
+    def edit_dataset(self, dataset: BaseDataset, metadata: dict, new_files=(), remove_file_ids=()) -> dict:
+        """Apply an edit of a published dataset, locally and on Zenodo.
+
+        * Only metadata changed: the deposition is updated in place and keeps
+          its DOI.
+        * The files changed (some removed, some added): a new version is
+          published, with a new DOI under the same concept DOI. The dataset
+          moves to it, and the old DOI is mapped to the new one so its links
+          keep working.
+
+        Zenodo goes first. If it fails nothing changes locally. ``metadata``
+        holds the ``DSMetaData`` columns to set; ``new_files`` are uploaded
+        ``FileStorage`` objects; ``remove_file_ids`` are ids of the dataset's
+        hubfiles. The result has ``status``, ``code``, ``message`` and, on
+        success, ``doi``.
+        """
+        from app.features.zenodo.services import ZenodoService
+
+        if not self.is_published(dataset):
+            return {"status": "error", "code": 400, "message": "Only datasets published on Zenodo can be edited."}
+
+        current = {hubfile.id: hubfile for hubfile in dataset.files()}
+        remove_ids = set(remove_file_ids)
+        if remove_ids - current.keys():
+            return {"status": "error", "code": 400, "message": "Some of the files to remove are not in this dataset."}
+        removed = [hubfile for hubfile_id, hubfile in current.items() if hubfile_id in remove_ids]
+        kept = [hubfile for hubfile_id, hubfile in current.items() if hubfile_id not in remove_ids]
+
+        staging_dir = tempfile.mkdtemp()
+        try:
+            added, error = self._stage_new_files(new_files, staging_dir, taken={hubfile.name for hubfile in kept})
+            if error:
+                return {"status": "error", "code": 400, "message": error}
+            if not kept and not added:
+                return {"status": "error", "code": 400, "message": "A dataset needs at least one file."}
+
+            before = sorted((hubfile.name, hubfile.checksum) for hubfile in current.values())
+            after = sorted(
+                [(hubfile.name, hubfile.checksum) for hubfile in kept] + [(f["name"], f["checksum"]) for f in added]
+            )
+            files_changed = before != after
+
+            meta = dataset.ds_meta_data
+            metadata_changed = any((getattr(meta, key) or None) != (value or None) for key, value in metadata.items())
+            if not files_changed and not metadata_changed:
+                return {"status": "ok", "code": 200, "message": "Nothing to update.", "doi": meta.dataset_doi}
+
+            for key, value in metadata.items():
+                setattr(meta, key, value)
+
+            zenodo = ZenodoService()
+            try:
+                if files_changed:
+                    folder = self.dataset_folder(dataset)
+                    paths = [(hubfile.name, os.path.join(folder, hubfile.name)) for hubfile in kept]
+                    paths += [(f["name"], f["path"]) for f in added]
+                    published = zenodo.publish_new_version_from_paths(dataset, meta.deposition_id, paths)
+                else:
+                    zenodo.update_metadata(meta.deposition_id, dataset)
+            except Exception as exc:
+                logger.exception("Zenodo rejected the edit of dataset %s: %s", dataset.id, exc)
+                self.repository.session.rollback()
+                return {"status": "error", "code": 502, "message": f"Zenodo did not accept the changes: {exc}"}
+
+            if files_changed:
+                self._replace_files(dataset, removed, added)
+                old_doi = meta.dataset_doi
+                meta.deposition_id = published["id"]
+                meta.dataset_doi = published["doi"]
+                self.repository.session.add(DOIMapping(dataset_doi_old=old_doi, dataset_doi_new=published["doi"]))
+            self.repository.session.commit()
+
+            if files_changed:
+                self._move_files_on_disk(dataset, removed, added)
+                message = f"New version published with DOI {meta.dataset_doi}."
+            else:
+                message = "Metadata updated. The DOI does not change."
+            return {"status": "ok", "code": 200, "message": message, "doi": meta.dataset_doi}
+        finally:
+            shutil.rmtree(staging_dir, ignore_errors=True)
+
+    @staticmethod
+    def _stage_new_files(new_files, staging_dir: str, taken: set) -> tuple[list[dict], Optional[str]]:
+        """Save the uploads in ``staging_dir``. Returns them, or an error message."""
+        added = []
+        taken = set(taken)
+        for upload in new_files:
+            name = secure_filename(upload.filename or "")
+            if not name.lower().endswith(".uvl"):
+                return [], f"{upload.filename} is not a UVL file."
+            if name in taken:
+                return [], f"The dataset already has a file named {name}. Remove it to replace it."
+            path = os.path.join(staging_dir, name)
+            upload.save(path)
+            checksum, size = calculate_checksum_and_size(path)
+            added.append({"name": name, "path": path, "checksum": checksum, "size": size})
+            taken.add(name)
+        return added, None
+
+    def _replace_files(self, dataset: BaseDataset, removed, added) -> None:
+        """Drop the removed hubfiles and create the added ones (rows only; nothing is committed)."""
+        session = self.repository.session
+        for hubfile in removed:
+            # Their view and download records point at the file row.
+            HubfileViewRecord.query.filter_by(file_id=hubfile.id).delete()
+            HubfileDownloadRecord.query.filter_by(file_id=hubfile.id).delete()
+            feature_model = hubfile.feature_model
+            if hubfile in dataset.hubfiles:
+                dataset.hubfiles.remove(hubfile)
+            session.delete(hubfile)
+            if feature_model is not None:
+                session.delete(feature_model)
+
+        for file in added:
+            feature_model_id = None
+            if isinstance(dataset, UVLDataset):
+                fm_meta_data = self.fmmetadata_repository.create(
+                    commit=False,
+                    uvl_filename=file["name"],
+                    title=os.path.splitext(file["name"])[0],
+                    description="",
+                    publication_type=PublicationType.NONE,
+                )
+                feature_model = self.feature_model_repository.create(
+                    commit=False, data_set_id=dataset.id, fm_meta_data_id=fm_meta_data.id
+                )
+                feature_model_id = feature_model.id
+            hubfile = self.hubfilerepository.create(
+                commit=False,
+                name=file["name"],
+                checksum=file["checksum"],
+                size=file["size"],
+                data_set_id=dataset.id,
+                feature_model_id=feature_model_id,
+            )
+            dataset.hubfiles.append(hubfile)
+
+    def _move_files_on_disk(self, dataset: BaseDataset, removed, added) -> None:
+        folder = self.dataset_folder(dataset)
+        os.makedirs(folder, exist_ok=True)
+        for hubfile in removed:
+            path = os.path.join(folder, hubfile.name)
+            if os.path.exists(path):
+                os.remove(path)
+        for file in added:
+            shutil.move(file["path"], os.path.join(folder, file["name"]))
 
     def build_download_archive(self, dataset: BaseDataset) -> tuple[str, str]:
         """Zip the dataset's uploaded files and return ``(zip_path, filename)``."""

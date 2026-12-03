@@ -483,6 +483,7 @@ def test_publish_new_version_replaces_the_files_and_publishes_the_draft():
         patch.object(service, "create_new_version", return_value=draft) as new_version,
         patch.object(service, "delete_file") as delete_file,
         patch.object(service, "upload_file") as upload_file,
+        patch.object(service, "update_metadata") as update_metadata,
         patch.object(service, "publish_deposition", return_value=published) as publish,
     ):
         assert service.publish_new_version(dataset, 11, feature_models, user="owner") == published
@@ -491,4 +492,30 @@ def test_publish_new_version_replaces_the_files_and_publishes_the_draft():
     assert [c.args for c in delete_file.call_args_list] == [(12, "old-1"), (12, "old-2")]
     assert [c.args for c in upload_file.call_args_list] == [(dataset, 12, fm) for fm in feature_models]
     assert all(c.kwargs == {"user": "owner"} for c in upload_file.call_args_list)
+    # The draft gets the dataset's current metadata before it is published.
+    update_metadata.assert_called_once_with(12, dataset)
+    publish.assert_called_once_with(12)
+
+
+def test_publish_new_version_from_paths_uploads_each_path_under_its_name():
+    service = ZenodoService()
+    dataset = _dataset_stub()
+    draft = {"id": 12, "files": [{"id": "old-1"}]}
+    files = [("a.uvl", "/staging/a.uvl"), ("b.uvl", "/uploads/b.uvl")]
+
+    with (
+        patch.object(service, "create_new_version", return_value=draft),
+        patch.object(service, "delete_file") as delete_file,
+        patch.object(service, "upload_file_from_path") as upload,
+        patch.object(service, "update_metadata") as update_metadata,
+        patch.object(service, "publish_deposition", return_value={"id": 12}) as publish,
+    ):
+        service.publish_new_version_from_paths(dataset, 11, files)
+
+    delete_file.assert_called_once_with(12, "old-1")
+    assert [c.args for c in upload.call_args_list] == [
+        (12, "a.uvl", "/staging/a.uvl"),
+        (12, "b.uvl", "/uploads/b.uvl"),
+    ]
+    update_metadata.assert_called_once_with(12, dataset)
     publish.assert_called_once_with(12)

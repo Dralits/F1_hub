@@ -25,7 +25,28 @@
       Explore more datasets
     </a>
   </div>
+  {% if current_user.is_authenticated and current_user.id == dataset.user_id
+  and dataset.ds_meta_data.dataset_doi and dataset.ds_meta_data.deposition_id %}
+  <div class="col-6 text-end">
+    <a
+      href="{{ url_for('dataset.edit_dataset', dataset_id=dataset.id) }}"
+      class="btn btn-outline-primary btn-sm"
+      id="edit_dataset"
+      style="border-radius: 5px"
+    >
+      <i data-feather="edit-2" class="center-button-icon"></i>
+      Edit dataset
+    </a>
+  </div>
+  {% endif %}
 </div>
+
+{% with messages = get_flashed_messages(with_categories=true) %} {% for
+category, message in messages %}
+<div class="alert alert-{{ category }}" role="alert" id="flash_message">
+  <div class="alert-message">{{ message }}</div>
+</div>
+{% endfor %} {% endwith %}
 
 <div class="row">
   <div class="col-xl-8 col-lg-12 col-md-12 col-sm-12">

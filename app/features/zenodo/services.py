@@ -217,11 +217,34 @@ class ZenodoService(BaseService):
         ``feature_models``. Returns the published version; its ``id`` and
         ``doi`` are the new deposition id and DOI of the dataset.
         """
+
+        def upload(draft_id):
+            for feature_model in feature_models:
+                self.upload_file(dataset, draft_id, feature_model, user=user)
+
+        return self._publish_new_version(dataset, deposition_id, upload)
+
+    def publish_new_version_from_paths(self, dataset: BaseDataset, deposition_id: int, files) -> dict:
+        """Like ``publish_new_version``, with the files given as ``(filename, path)`` pairs.
+
+        Used when editing a dataset: the new files are still in a staging
+        folder, not in the dataset's upload folder, until Zenodo accepts them.
+        """
+
+        def upload(draft_id):
+            for filename, file_path in files:
+                self.upload_file_from_path(draft_id, filename, file_path)
+
+        return self._publish_new_version(dataset, deposition_id, upload)
+
+    def _publish_new_version(self, dataset: BaseDataset, deposition_id: int, upload_files) -> dict:
+        # The draft also gets the dataset's current metadata, so changing files
+        # and metadata at once ends up in a single version.
         draft = self.create_new_version(deposition_id)
         for file in draft.get("files", []):
             self.delete_file(draft["id"], file["id"])
-        for feature_model in feature_models:
-            self.upload_file(dataset, draft["id"], feature_model, user=user)
+        upload_files(draft["id"])
+        self.update_metadata(draft["id"], dataset)
         return self.publish_deposition(draft["id"])
 
     def upload_file(self, dataset: BaseDataset, deposition_id: int, file_obj: Hubfile, user=None) -> dict:
@@ -230,10 +253,12 @@ class ZenodoService(BaseService):
         else:
             filename = file_obj.fm_meta_data.uvl_filename
 
-        data = {"name": filename}
         user_id = current_user.id if user is None else user.id
         file_path = os.path.join(uploads_folder_name(), f"user_{str(user_id)}", f"dataset_{dataset.id}/", filename)
+        return self.upload_file_from_path(deposition_id, filename, file_path)
 
+    def upload_file_from_path(self, deposition_id: int, filename: str, file_path: str) -> dict:
+        data = {"name": filename}
         publish_url = f"{self.ZENODO_API_URL}/{deposition_id}/files"
         with open(file_path, "rb") as file:
             response = requests.post(publish_url, params=self.params, data=data, files={"file": file})
