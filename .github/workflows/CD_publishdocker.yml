@@ -4,29 +4,43 @@
 # workflow has successfully completed on the main branch.
 # ----------------------------------------------------------------------------
 
-name: Deploy on Webhook
+# ----------------------------------------------------------------------------
+# Publish image in Docker Hub Workflow
+# This workflow builds and pushes a Docker image to Docker Hub whenever
+# a new release is published on GitHub.
+# ----------------------------------------------------------------------------
+
+name: Publish image in Docker Hub
 
 on:
-  workflow_run:
-    # Trigger this workflow only after "Pytest" completes
-    workflows: 
-      - "Pytest"
-    types:
-      - completed
+  release:
+    # Trigger only when a release is published
+    types: [published]
 
 jobs:
-  deploy:
-    # Run deployment only if the tests succeeded AND we're on the main branch
-    if: github.event.workflow_run.conclusion == 'success' && github.ref == 'refs/heads/main'
+  push_to_registry:
     runs-on: ubuntu-24.04
 
     steps:
-      # Step: Trigger the external deployment webhook
-      - name: Trigger Deployment Webhook
+
+      # Step 1: Check out the repository code
+      - uses: actions/checkout@v5
+
+      # Step 2: Log in to Docker Hub using secrets
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3.6.0
+        with:
+          username: ${{ secrets.DOCKER_USER }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      # Step 3: Build and push the Docker image
+      - name: Build and push Docker image
         env:
-          WEBHOOK_DOMAIN: ${{ secrets.WEBHOOK_DOMAIN }}
-          WEBHOOK_TOKEN: ${{ secrets.WEBHOOK_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+          IMAGE: ${{ secrets.DOCKER_USER }}/f1-hub
         run: |
-          curl -X POST \
-            https://${{ secrets.WEBHOOK_DOMAIN }}/webhook/deploy \
-            -H "Authorization: Bearer ${{ secrets.WEBHOOK_TOKEN }}"
+          docker build --build-arg VERSION_TAG=$TAG -t $IMAGE:$TAG -f docker/images/Dockerfile.prod .
+          docker push $IMAGE:$TAG
+
+          docker tag $IMAGE:$TAG $IMAGE:latest
+          docker push $IMAGE:latest
