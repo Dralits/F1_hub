@@ -81,9 +81,10 @@ def test_explore_page_offers_the_whole_search_form():
         # renders the per-page {% block title %}.
         assert driver.find_element(By.CSS_SELECTOR, "h1").text.strip() == "Explore"
 
-        # The search posts JSON back to /explore, so the token it reads has to
-        # be on the page.
-        assert driver.find_element(By.ID, "csrf_token").get_attribute("value")
+        # No check for #csrf_token: it is only rendered while CSRF protection is
+        # on, and the e2e job runs under TestingConfig, which turns it off. The
+        # search sends the token when there is one and works without it; the
+        # result-list tests below are what prove the search runs.
 
         assert driver.find_element(By.ID, "query").get_attribute("autofocus") is not None
         assert driver.find_element(By.ID, "clear-filters").is_displayed()
