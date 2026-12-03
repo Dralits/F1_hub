@@ -71,10 +71,22 @@ Fakenodo no usa la base de datos de la aplicación: no tiene modelo, migración 
 - `app/features/zenodo/services.py`:
   - `get_zenodo_record_url(id)` construye el enlace al registro a partir de `ZENODO_API_URL`: `zenodo.org/records/<id>`, `sandbox.zenodo.org/records/<id>` o `/fakenodo/records/<id>`. Si la URL de la API es `localhost`, que el navegador no siempre alcanza (en Docker se entra por nginx en el puerto 80), se usa el host de la petición.
   - Sin `ZENODO_ACCESS_TOKEN` no se envía `access_token`.
-  - Métodos nuevos: `update_metadata` (`PUT`, mismo DOI), `create_new_version`, `delete_file` y `publish_new_version`. Este último es el flujo para cuando cambian los ficheros de un dataset publicado: versión nueva, reemplazo de ficheros, publicación y DOI nuevo.
+  - Métodos nuevos: `update_metadata` (`PUT`, mismo DOI), `create_new_version`, `delete_file`, `publish_new_version` y `publish_new_version_from_paths`. Los dos últimos son el flujo para cuando cambian los ficheros de un dataset publicado: versión nueva, reemplazo de ficheros, metadatos actuales, publicación y DOI nuevo. El segundo recibe los ficheros como pares `(nombre, ruta)`.
 - `view_dataset.html` y `DataSet.get_zenodo_url()` ya no llevan `zenodo.org` ni `sandbox.zenodo.org` escritos a mano: usan `get_zenodo_record_url`.
 
-La aplicación todavía no tiene pantalla para editar un dataset publicado. `update_metadata` y `publish_new_version` dejan preparada la parte de Zenodo para cuando exista; hoy solo los usan los tests.
+## Edición de un dataset publicado
+
+El propietario de un dataset publicado lo edita en `/dataset/<id>/edit`. Se llega con el botón **Edit dataset** de la página del dataset o con el icono del lápiz en **My datasets**. Puede cambiar los metadatos (título, descripción, tipo de publicación, DOI de la publicación y etiquetas), quitar modelos UVL y añadir otros. Los autores todavía no se pueden editar.
+
+`DataSetService.edit_dataset` aplica la regla de Zenodo:
+
+- **Solo cambian los metadatos:** `update_metadata` sobre el mismo depósito. El DOI no cambia.
+- **Cambian los ficheros** (alguno quitado, añadido o reemplazado por otro con contenido distinto): `publish_new_version_from_paths` publica una versión nueva, con DOI nuevo y el mismo concept DOI. El dataset pasa a apuntar al depósito y al DOI nuevos, y se guarda un `DOIMapping` del DOI anterior al nuevo para que los enlaces antiguos redirijan a la versión actual.
+- Reemplazar un fichero por otro idéntico (mismo nombre y MD5) no cuenta como cambio de ficheros.
+
+Primero se habla con Zenodo y después se toca la base de datos. Los ficheros nuevos esperan en una carpeta temporal hasta que Zenodo los acepta. Si Zenodo falla, se hace rollback y en local no cambia nada.
+
+Limitación con el Zenodo real: para editar los metadatos de un depósito ya publicado, Zenodo exige `actions/edit` antes del `PUT` y `actions/publish` después. Fakenodo acepta el `PUT` directamente, así que la edición de solo metadatos está pensada para fakenodo.
 
 ## Pruebas
 
@@ -85,6 +97,7 @@ La aplicación todavía no tiene pantalla para editar un dataset publicado. `upd
 | `app/features/fakenodo/tests/test_service.py` | Reglas de dominio, con la de **metadatos → mismo DOI / ficheros → DOI nuevo con el mismo concept DOI** |
 | `app/features/fakenodo/tests/test_integration.py` | Endpoints HTTP (códigos y formato JSON), páginas, y `ZenodoService` real contra fakenodo sin token: el flujo de subida de un dataset, la edición, la versión nueva y `/zenodo/test` |
 | `app/features/zenodo/tests/test_unit.py` y `test_service.py` | URL del registro según la configuración y métodos nuevos del cliente |
+| `app/features/dataset/tests/test_edit_dataset.py` | Pantalla de edición de punta a punta contra fakenodo, sin token: solo el propietario edita; metadatos → mismo DOI; añadir, quitar o reemplazar modelos → DOI nuevo con el mismo concept DOI y redirección desde el DOI antiguo; ediciones inválidas o un fallo de Zenodo no cambian nada. Necesita MariaDB |
 
 Los tests de fakenodo no necesitan MariaDB porque usan su propia app de testing (`app/features/fakenodo/tests/conftest.py`). Se ejecutan con el resto en el workflow de tests de GitHub Actions:
 
