@@ -166,9 +166,12 @@ var currentId = 0;
                     let formDataJson = JSON.stringify(formData);
                     console.log(formDataJson);
 
-                    const csrfToken = document.getElementById('csrf_token').value;
                     const formUploadData = new FormData();
-                    formUploadData.append('csrf_token', csrfToken);
+                    // Absent when CSRF protection is off (TestingConfig).
+                    const csrfInput = document.getElementById('csrf_token');
+                    if (csrfInput) {
+                        formUploadData.append('csrf_token', csrfInput.value);
+                    }
 
                     for (let key in formData) {
                         if (formData.hasOwnProperty(key)) {

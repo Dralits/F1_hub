@@ -30,14 +30,19 @@ function send_query() {
         // the search. When a control fires both, the abort guard collapses
         // them into a single repaint.
         ['input', 'change'].forEach(eventType => filter.addEventListener(eventType, () => {
-            const csrfToken = document.getElementById('csrf_token').value;
-
             const searchCriteria = {
-                csrf_token: csrfToken,
                 query: document.querySelector('#query').value,
                 publication_type: document.querySelector('#publication_type').value,
                 sorting: document.querySelector('[name="sorting"]:checked').value,
             };
+
+            // form.hidden_tag() only renders the token while CSRF protection is
+            // on; with WTF_CSRF_ENABLED off (TestingConfig, which the e2e job
+            // runs under) there is no #csrf_token and the search must still run.
+            const csrfInput = document.getElementById('csrf_token');
+            if (csrfInput) {
+                searchCriteria.csrf_token = csrfInput.value;
+            }
 
             console.log(document.querySelector('#publication_type').value);
 
