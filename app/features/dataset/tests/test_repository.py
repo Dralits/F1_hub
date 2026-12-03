@@ -187,3 +187,15 @@ def test_total_dataset_views_tracks_created_records(test_app, clean_database):
         # Deleting a row lowers the count even though the highest id survives.
         repo.delete(records[0].id)
         assert repo.total_dataset_views() == 1
+
+
+def test_get_or_404_returns_the_dataset_or_aborts_with_404(test_app, clean_database):
+    from werkzeug.exceptions import NotFound
+
+    with test_app.app_context():
+        dataset = _make_dataset(_make_user("owner@example.com"))
+        repo = DataSetRepository()
+
+        assert repo.get_or_404(dataset.id).id == dataset.id
+        with pytest.raises(NotFound):
+            repo.get_or_404(dataset.id + 1000)

@@ -1,6 +1,16 @@
 from flask_wtf import FlaskForm
-from wtforms import FieldList, FormField, SelectField, StringField, SubmitField, TextAreaField
+from wtforms import (
+    FieldList,
+    FormField,
+    MultipleFileField,
+    SelectField,
+    SelectMultipleField,
+    StringField,
+    SubmitField,
+    TextAreaField,
+)
 from wtforms.validators import URL, DataRequired, Optional
+from wtforms.widgets import CheckboxInput, ListWidget
 
 from app.features.dataset.models import PublicationType
 
@@ -99,3 +109,53 @@ class DataSetForm(BaseDatasetForm):
 
 
 UVLDatasetForm = DataSetForm
+
+
+class DataSetEditForm(BaseDatasetForm):
+    """Edits a published dataset: its metadata, and which UVL files it holds.
+
+    The dataset DOI is Zenodo's to give, and authors cannot be edited yet, so
+    both fields of the upload form are left out.
+    """
+
+    dataset_doi = None
+    authors = None
+
+    remove_files = SelectMultipleField(
+        "Remove",
+        coerce=int,
+        choices=[],
+        widget=ListWidget(prefix_label=False),
+        option_widget=CheckboxInput(),
+    )
+    new_files = MultipleFileField("Add UVL models")
+    submit = SubmitField("Save changes")
+
+    @classmethod
+    def for_dataset(cls, dataset):
+        """The form, filled with the dataset's current metadata and offering its files for removal."""
+        meta = dataset.ds_meta_data
+        form = cls(
+            data={
+                "title": meta.title,
+                "desc": meta.description,
+                "publication_type": meta.publication_type.value,
+                "publication_doi": meta.publication_doi,
+                "tags": meta.tags,
+            }
+        )
+        form.remove_files.choices = [(hubfile.id, hubfile.name) for hubfile in dataset.files()]
+        return form
+
+    def get_dsmetadata(self):
+        return {
+            "title": self.title.data,
+            "description": self.desc.data,
+            "publication_type": PublicationType[self.convert_publication_type(self.publication_type.data)],
+            "publication_doi": self.publication_doi.data or None,
+            "tags": self.tags.data or None,
+        }
+
+    def get_new_files(self):
+        # A file input left empty still sends one part, with no filename.
+        return [upload for upload in (self.new_files.data or []) if upload and upload.filename]

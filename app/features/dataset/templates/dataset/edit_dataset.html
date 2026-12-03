@@ -1,0 +1,115 @@
+{% extends "base_template.html" %}
+
+{% block title %}Edit dataset{% endblock %}
+
+{% block content %}
+
+    <h1 class="h2 mb-3"><b>Edit</b> dataset</h1>
+
+    <div class="row">
+        <div class="col-12 mb-3">
+            <div class="alert alert-info" role="alert">
+                <div class="alert-message">
+                    <p class="p-0 m-0">
+                        Changing only the metadata updates the record on Zenodo and keeps its DOI
+                        (<code>{{ dataset.ds_meta_data.dataset_doi }}</code>).
+                        Adding or removing UVL models publishes a <b>new version</b> with a new DOI under the
+                        same concept DOI. Links to the current DOI will lead to the new version.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if error %}
+        <div class="alert alert-danger" role="alert" id="edit_error">
+            <div class="alert-message">{{ error }}</div>
+        </div>
+    {% endif %}
+
+    <form method="POST" enctype="multipart/form-data"
+          action="{{ url_for('dataset.edit_dataset', dataset_id=dataset.id) }}" id="edit_dataset_form">
+        {{ form.hidden_tag() }}
+
+        <div class="row">
+
+            <div class="col-xl-6 col-lg-12">
+                <h1 class="h3 mb-3">Basic info</h1>
+
+                <div class="row" style="padding-left: 2rem">
+                    <div class="col-12 mb-3">
+                        {{ form.title.label(class="form-label") }} *
+                        {{ form.title(class="form-control") }}
+                        {% for error in form.title.errors %}
+                            <span style="color: red;">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-12 mb-3">
+                        {{ form.desc.label(class="form-label") }} *
+                        {{ form.desc(rows=4, class="form-control") }}
+                        {% for error in form.desc.errors %}
+                            <span style="color: red;">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-lg-6 col-12 mb-3">
+                        {{ form.publication_type.label(class="form-label") }}
+                        {{ form.publication_type(class="form-control") }}
+                    </div>
+
+                    <div class="col-lg-6 col-12 mb-3">
+                        {{ form.publication_doi.label(class="form-label") }}
+                        {{ form.publication_doi(class="form-control") }}
+                        {% for error in form.publication_doi.errors %}
+                            <span style="color: red;">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-12 mb-3">
+                        {{ form.tags.label(class="form-label") }}
+                        {{ form.tags(class="form-control") }}
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-xl-6 col-lg-12">
+                <h1 class="h3 mb-3">UVL models</h1>
+
+                <div style="padding-left: 2rem">
+                    <p class="text-secondary mb-2">Tick the models to remove from the dataset.</p>
+                    <ul class="list-unstyled mb-4" id="current_files">
+                        {% for option in form.remove_files %}
+                            <li class="form-check">
+                                {{ option(class="form-check-input") }}
+                                {{ option.label(class="form-check-label") }}
+                            </li>
+                        {% endfor %}
+                    </ul>
+
+                    <div class="mb-3">
+                        {{ form.new_files.label(class="form-label") }}
+                        {{ form.new_files(class="form-control", accept=".uvl", multiple=True) }}
+                        <small class="text-secondary">
+                            To replace a model, tick it for removal and upload the new file with the same name.
+                        </small>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="row">
+            <div class="col-12">
+                <hr>
+                <button type="submit" class="btn btn-primary" id="save_changes">
+                    <i data-feather="save" class="center-button-icon"></i>
+                    Save changes
+                </button>
+                <a href="{{ url_for('dataset.subdomain_index', doi=dataset.ds_meta_data.dataset_doi) }}"
+                   class="btn btn-outline-secondary">Cancel</a>
+            </div>
+        </div>
+    </form>
+
+{% endblock %}

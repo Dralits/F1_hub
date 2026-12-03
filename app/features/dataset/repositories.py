@@ -129,7 +129,7 @@ class UVLDatasetRepository(BaseDatasetRepository):
         BaseRepository.__init__(self, UVLDataset)
 
     def get_or_404(self, id: int):
-        dataset = self.repository.get_by_id(id)
+        dataset = self.get_by_id(id)
         if not dataset:
             abort(404, description="DataSet not found")
         return dataset

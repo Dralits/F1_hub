@@ -40,6 +40,12 @@
                                     <a href="{{ url_for('dataset.download_dataset', dataset_id=dataset.id) }}">
                                         <i data-feather="download"></i>
                                     </a>
+                                    {% if dataset.ds_meta_data.deposition_id %}
+                                    <a href="{{ url_for('dataset.edit_dataset', dataset_id=dataset.id) }}"
+                                       title="Edit dataset">
+                                        <i data-feather="edit-2"></i>
+                                    </a>
+                                    {% endif %}
                                 </td>
                             </tr>
                         {% endfor %}

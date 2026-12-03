@@ -3,6 +3,7 @@ import uuid
 
 from flask import (
     abort,
+    flash,
     jsonify,
     make_response,
     redirect,
@@ -14,7 +15,7 @@ from flask import (
 from flask_login import current_user, login_required
 
 from app.features.dataset import dataset_bp
-from app.features.dataset.forms import DataSetForm
+from app.features.dataset.forms import DataSetEditForm, DataSetForm
 from app.features.dataset.services import (
     DataSetService,
     DOIMappingService,
@@ -53,6 +54,35 @@ def upload_dataset():
         creator_fn=uvl_dataset_service.create_from_form,
     )
     return jsonify({"message": result["message"]}), result["code"]
+
+
+@dataset_bp.route("/dataset/<int:dataset_id>/edit", methods=["GET", "POST"])
+@login_required
+def edit_dataset(dataset_id):
+    dataset = dataset_service.get_or_404(dataset_id)
+    if dataset.user_id != current_user.id:
+        abort(403)
+    if not dataset_service.is_published(dataset):
+        abort(404)
+
+    form = DataSetEditForm.for_dataset(dataset)
+    error, status = None, 200
+    if request.method == "POST":
+        if form.validate_on_submit():
+            result = dataset_service.edit_dataset(
+                dataset,
+                metadata=form.get_dsmetadata(),
+                new_files=form.get_new_files(),
+                remove_file_ids=form.remove_files.data or [],
+            )
+            if result["status"] == "ok":
+                flash(result["message"], "success")
+                return redirect(url_for("dataset.subdomain_index", doi=result["doi"]))
+            error, status = result["message"], result["code"]
+        else:
+            status = 400
+
+    return render_template("dataset/edit_dataset.html", form=form, dataset=dataset, error=error), status
 
 
 @dataset_bp.route("/dataset/list", methods=["GET", "POST"])
