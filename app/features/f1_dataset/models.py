@@ -4,18 +4,7 @@ from app.features.f1_dataset.validators import validate_dataset_files
 
 
 class F1Dataset(BaseDataset):
-    """A dataset of Formula 1 Grand Prix CSV files.
-
-    Its files are ``Hubfile`` rows of the base dataset; there is nothing like
-    UVL's feature models. What it adds are the metrics computed from the
-    files when they are uploaded (see ``metrics.aggregate_races``): lists of
-    the seasons, circuits, countries, drivers, teams and winners it covers,
-    counts, flags for wet, night and interrupted races, and a summary of each
-    Grand Prix with its results.
-
-    The lists are JSON arrays rather than comma-separated text because names
-    such as cities can hold commas.
-    """
+    """A dataset of Formula 1 Grand Prix CSV files, with the metrics computed from them."""
 
     __tablename__ = "f1_dataset"
 
@@ -79,11 +68,6 @@ class F1Dataset(BaseDataset):
         self.apply_metrics(metrics)
 
     def apply_metrics(self, metrics: dict) -> None:
-        """Store the metrics given by ``metrics.aggregate_races``.
-
-        Every value is assigned anew (never mutated in place), so SQLAlchemy
-        notices the change of the JSON columns.
-        """
         for column in self.METRIC_COLUMNS:
             setattr(self, column, metrics[column])
 

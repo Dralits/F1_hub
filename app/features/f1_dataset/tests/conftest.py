@@ -24,14 +24,7 @@ def data_file(name: str) -> bytes:
 
 @pytest.fixture
 def uploads(monkeypatch, tmp_path):
-    """Keep uploads (temp folders and dataset folders) under ``tmp_path``.
-
-    Two variables point at the uploads folder and both are set: the temp
-    folders and ZenodoService.upload_file use UPLOADS_DIR (splent's
-    uploads_folder_name(), "uploads" relative to the working directory by
-    default), while the dataset folders use WORKING_DIR/uploads. They agree
-    in the containers, where the app runs from WORKING_DIR.
-    """
+    """Keep uploads under ``tmp_path``. Temp folders use UPLOADS_DIR and dataset folders WORKING_DIR/uploads."""
     folder = tmp_path / "uploads"
     monkeypatch.setenv("WORKING_DIR", str(tmp_path))
     monkeypatch.setenv("UPLOADS_DIR", str(folder))
@@ -40,11 +33,7 @@ def uploads(monkeypatch, tmp_path):
 
 @pytest.fixture
 def fakenodo(test_client, monkeypatch):
-    """Point ZenodoService at a clean fakenodo served by ``test_client``.
-
-    Same setup as dataset's edit tests: the real ZenodoService, its HTTP
-    calls answered by fakenodo through the Flask test client.
-    """
+    """Point ZenodoService at a clean fakenodo served by ``test_client``, as dataset's edit tests do."""
     monkeypatch.setenv("ZENODO_API_URL", FAKENODO_API)
     monkeypatch.delenv("ZENODO_ACCESS_TOKEN", raising=False)
     test_client.application.extensions["fakenodo"] = FakenodoService(FakenodoRepository())

@@ -1,19 +1,10 @@
 """Validation of F1 Grand Prix CSV files.
 
 A file holds one row per driver and Grand Prix, and may hold several Grands
-Prix: the rows of a race share its ``temporada`` and ``nombre_gran_premio``,
-and repeat the event columns. Every row is checked for the rules of the
-team's founding charter:
-
-* structure: the required headers are there and there is at least one row;
-* types and ranges: booleans, positive numbers, a valid date in its season;
-* consistency: a race's event data is the same on all its rows, its drivers
-  and grid positions are unique, and its classified drivers hold positions
-  1, 2, 3... with no gaps, so that the podium is well formed.
-
-The module only needs the standard library, so it can be tested without the
-Flask app or a database. Messages are meant for the user who uploads the file
-and point at the line and column at fault.
+Prix. Each row is checked for its structure, types and ranges, and each race
+for consistency: same event data on all its rows, unique drivers and grid
+positions, and final positions 1, 2, 3... with no gaps. Messages are for the
+user who uploads the file and point at the line and column at fault.
 """
 
 import csv
@@ -87,11 +78,7 @@ class _Errors:
 
 @dataclass
 class F1ValidationResult:
-    """What validating a file gives: its errors, or what it holds.
-
-    ``races`` has one summary per Grand Prix, in the order they appear in the
-    file, and is only filled when the file is valid.
-    """
+    """The errors of a file or, if it is valid, one summary per Grand Prix in ``races``."""
 
     errors: list[str] = field(default_factory=list)
     races: list[dict] = field(default_factory=list)
@@ -102,10 +89,7 @@ class F1ValidationResult:
         return not self.errors
 
 
-# --------------------------------------------------------------------------
-# Field parsers. Each returns the parsed value or raises ValueError with the
-# reason, which the caller turns into a message with the line and column.
-# --------------------------------------------------------------------------
+# Each parser returns the parsed value or raises ValueError with the reason.
 
 
 def _text(value: str) -> str:
@@ -198,11 +182,6 @@ PARSERS = {
 NULLABLE_COLUMNS = set(OPTIONAL_DRIVER_COLUMNS) | {"posicion_final"}
 
 
-# --------------------------------------------------------------------------
-# Public API
-# --------------------------------------------------------------------------
-
-
 def has_allowed_extension(filename: str) -> bool:
     return os.path.splitext(filename or "")[1].lower() == ALLOWED_EXTENSION
 
@@ -221,11 +200,9 @@ def validate_f1_csv(path: str) -> F1ValidationResult:
 
 
 def validate_dataset_files(files: list[tuple[str, str]]) -> tuple[dict | None, list[str]]:
-    """Validate all the CSV files of a dataset and compute its metrics.
+    """Validate the ``(name, path)`` files of a dataset. Returns ``(metrics, [])`` or ``(None, errors)``.
 
-    ``files`` are ``(name, path)`` pairs. Returns ``(metrics, [])``, with the
-    values of ``F1Dataset``'s metric columns, or ``(None, errors)``. Besides
-    each file's own rules, a Grand Prix may only be in one file of a dataset.
+    A Grand Prix may only be in one file of a dataset.
     """
     races, errors = [], []
     total_rows = 0
@@ -270,11 +247,6 @@ def validate_f1_csv_text(text: str) -> F1ValidationResult:
         races=[summarize_race([row for _line, row in rows]) for rows in races.values()],
         total_rows=len(parsed_rows),
     )
-
-
-# --------------------------------------------------------------------------
-# Steps
-# --------------------------------------------------------------------------
 
 
 def _parse(text: str, errors: _Errors) -> list[tuple[int, dict]]:

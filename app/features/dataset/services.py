@@ -308,7 +308,6 @@ class DataSetService(BaseService):
             )
             files_changed = before != after
 
-            # The files the dataset would hold, as (name, path): each type checks them its own way.
             folder = self.dataset_folder(dataset)
             paths = [(hubfile.name, os.path.join(folder, hubfile.name)) for hubfile in kept]
             paths += [(f["name"], f["path"]) for f in added]

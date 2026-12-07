@@ -90,19 +90,17 @@ class BaseDataset(db.Model):
     def get_zenodo_keywords(self) -> list[str]:
         return ["f1hub"]
 
-    # Each type of dataset says which files it holds and what it derives from
-    # them. The edit flow, shared by every type, relies on these three.
+    # Hooks of the edit flow, which each type of dataset overrides.
 
     def get_file_extension(self) -> str:
-        """Extension of the files this type of dataset holds, such as ".uvl"."""
         return ""
 
     def check_files(self, files: list[tuple[str, str]]) -> list[str]:
-        """Errors in the ``(name, path)`` files the dataset would hold after an edit; [] if none."""
+        """Errors in the ``(name, path)`` files the dataset would hold after an edit."""
         return []
 
     def refresh_from_files(self, files: list[tuple[str, str]]) -> None:
-        """Recompute what the dataset derives from its ``(name, path)`` files, once they changed."""
+        """Recompute what the dataset derives from its ``(name, path)`` files."""
 
     def files(self):
         return list(self.hubfiles)

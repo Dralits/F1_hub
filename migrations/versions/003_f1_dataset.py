@@ -43,8 +43,7 @@ def upgrade():
 
 
 def downgrade():
-    # Without this table, data_set rows of type 'f1' would map to no class and
-    # break every query on datasets. Refuse rather than delete user data.
+    # data_set rows of type 'f1' without this table would break every query on datasets.
     f1_datasets = op.get_bind().execute(sa.text("SELECT COUNT(*) FROM data_set WHERE dataset_type = 'f1'")).scalar()
     if f1_datasets:
         raise RuntimeError(f"Cannot downgrade: delete the {f1_datasets} F1 dataset(s) first.")

@@ -30,7 +30,6 @@ def create_dataset():
 @f1_dataset_bp.route("/f1_dataset/upload", methods=["POST"])
 @login_required
 def upload_dataset():
-    """Create the F1 dataset and publish it, through the flow shared by every dataset type."""
     form = F1DatasetForm()
     if not form.validate_on_submit():
         return jsonify({"message": form.get_error_message()}), 400

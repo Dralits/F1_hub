@@ -1,17 +1,9 @@
 """Metrics of the Grands Prix of an F1 dataset.
 
-``summarize_race`` turns the rows of one race (as parsed by the validator) into
-a summary with the results the founding charter asks for: pole position,
-winner and winning team, podium, final classification, retirements, safety
-incidents, fastest lap, top speeds, fastest pit stop, best start and most
-overtakes. The summary only holds JSON types, so it can be stored as is.
-
-A metric that needs an optional column the file does not fill is ``None``.
-
-``aggregate_races`` combines the summaries of every race of a dataset, from all
-its files, into the values stored on the dataset for searching and filtering:
-seasons, circuits, countries, drivers, teams, winners and whether any race was
-wet, at night, or had a safety car or a red flag.
+``summarize_race`` gives the results of one race (podium, fastest lap...) as
+JSON types, so they can be stored as is; a metric whose optional column is
+empty is ``None``. ``aggregate_races`` combines every race of a dataset into
+the values stored on it for searching and filtering.
 """
 
 from typing import Optional
@@ -22,11 +14,7 @@ def _driver(row: dict) -> dict:
 
 
 def _best(rows: list[dict], column: str, lowest: bool, key: str) -> Optional[dict]:
-    """The driver with the lowest (or highest) value of an optional column.
-
-    ``None`` when no row fills the column, or when the highest value is 0 (a
-    count of zero, such as no overtakes at all, recognises nobody).
-    """
+    """The driver with the lowest (or highest) value of a column; ``None`` if empty or the highest is 0."""
     candidates = [row for row in rows if row[column] is not None]
     if not candidates:
         return None
@@ -86,16 +74,11 @@ def summarize_race(rows: list[dict]) -> dict:
 
 
 def _distinct(values) -> list:
-    """The values without repeats, sorted."""
     return sorted(set(values))
 
 
 def aggregate_races(races: list[dict], total_rows: int) -> dict:
-    """Dataset-level metrics from the summaries of all its races.
-
-    The keys are the metric columns of ``F1Dataset``. Lists hold distinct
-    values, sorted, so they read the same however the files are ordered.
-    """
+    """The values of ``F1Dataset``'s metric columns, from the summaries of all its races."""
     return {
         "seasons": _distinct(race["season"] for race in races),
         "circuits": _distinct(race["circuit"] for race in races),

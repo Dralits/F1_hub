@@ -19,10 +19,6 @@ from app.features.hubfile.repositories import HubfileRepository
 logger = logging.getLogger(__name__)
 
 
-class F1DatasetError(ValueError):
-    """An F1 dataset cannot be created from what the user sent."""
-
-
 class F1DatasetService(BaseService):
     def __init__(self):
         super().__init__(F1DatasetRepository())
@@ -30,19 +26,8 @@ class F1DatasetService(BaseService):
         self.dsmetadata_repository = DSMetaDataRepository()
         self.hubfile_repository = HubfileRepository()
 
-    # ------------------------------------------------------------------
-    # Files staged in the user's temp folder while the form is filled in
-    # ------------------------------------------------------------------
-
     def save_temp_csv(self, file, current_user) -> dict:
-        """Validate an uploaded F1 CSV and keep it in the user's temp folder.
-
-        The file is checked as soon as it is dropped, so the user sees what
-        is wrong with it before filling in the rest of the form. An invalid
-        file is not kept. The result has ``code`` and ``message``, plus
-        ``filename`` and ``grand_prix_count`` if the file is valid, or
-        ``errors`` if it is not.
-        """
+        """Validate a dropped CSV and keep it in the user's temp folder, only if it is valid."""
         if not file or not file.filename:
             return {"code": 400, "message": "No se ha recibido ningún archivo."}
         filename = secure_filename(file.filename)
@@ -71,7 +56,6 @@ class F1DatasetService(BaseService):
         }
 
     def delete_temp_file(self, filename: str, current_user) -> dict:
-        """Remove a file the user staged and then took out of the form."""
         if not self._is_plain_csv_name(filename):
             return {"code": 400, "message": "Nombre de archivo no válido."}
         target = os.path.join(current_user.temp_folder(), filename)
@@ -93,37 +77,26 @@ class F1DatasetService(BaseService):
 
     @staticmethod
     def _is_plain_csv_name(filename) -> bool:
-        """A bare CSV file name: no folders, so it cannot point outside the temp folder."""
+        """A CSV name without folders, so it cannot point outside the temp folder."""
         return isinstance(filename, str) and filename == os.path.basename(filename) and has_allowed_extension(filename)
 
-    # ------------------------------------------------------------------
-    # Dataset creation
-    # ------------------------------------------------------------------
-
     def create_from_form(self, form, current_user) -> F1Dataset:
-        """Create an F1 dataset from the upload form and the staged files.
-
-        Everything is written in one transaction: metadata, authors, the
-        dataset with its metrics and one hubfile per CSV. The files are
-        validated again, because the dataset's metrics come from them and a
-        Grand Prix must not repeat across files. Raises ``F1DatasetError``
-        with a message for the user if something is wrong.
-        """
+        """Create the dataset, its metrics and its files in one transaction. Raises ValueError for the user."""
         filenames = form.get_csv_filenames()
         if len(set(filenames)) != len(filenames):
-            raise F1DatasetError("El mismo archivo CSV aparece más de una vez.")
+            raise ValueError("El mismo archivo CSV aparece más de una vez.")
 
         temp_folder = current_user.temp_folder()
         files = []
         for filename in filenames:
             path = os.path.join(temp_folder, filename)
             if not self._is_plain_csv_name(filename) or not os.path.isfile(path):
-                raise F1DatasetError(f"El archivo {filename} no está entre los subidos. Vuelve a subirlo.")
+                raise ValueError(f"El archivo {filename} no está entre los subidos. Vuelve a subirlo.")
             files.append((filename, path))
 
         metrics, errors = validate_dataset_files(files)
         if errors:
-            raise F1DatasetError("Hay archivos CSV no válidos: " + " ".join(errors))
+            raise ValueError("Hay archivos CSV no válidos: " + " ".join(errors))
 
         main_author = {
             "name": f"{current_user.profile.surname}, {current_user.profile.name}",

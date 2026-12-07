@@ -1,14 +1,5 @@
-// F1 dataset upload page: the Dropzone for Grand Prix CSV files.
-//
-// Each dropped file is posted to /f1_dataset/file/upload, which validates it
-// and keeps it in the user's temp folder. An accepted file gets a hidden
-// csv_files-N input inside #uploaded_models_form, which the upload script of
-// the dataset feature sends with the rest of the form. A rejected file is
-// listed with the errors the server found in it.
-//
-// The asset registry serves this script on every page, so it only wires
-// anything when the F1 upload form is there. It runs before Dropzone looks
-// for its forms (on DOMContentLoaded), which is what makes the options apply.
+// Dropzone of the F1 upload page. This script is served on every page, so it
+// does nothing unless the F1 upload form is there.
 (function () {
     if (!document.getElementById('f1Dropzone')) {
         return;
@@ -100,9 +91,11 @@
             this.on('error', function (file, response) {
                 // Dropzone itself rejects a wrong type or size with a string;
                 // the server answers with {message, errors}.
-                const message = typeof response === 'string' ? response : (response && response.message) || 'Error';
+                const message = typeof response === 'string'
+                    ? file.name + ': ' + response
+                    : (response && response.message) || file.name + ': Error';
                 const errors = (response && Array.isArray(response.errors)) ? response.errors : [];
-                showFileErrors(file.name + ': ' + message, errors);
+                showFileErrors(message, errors);
                 dropzone.removeFile(file);
             });
         }

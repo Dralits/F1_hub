@@ -60,7 +60,6 @@ def upload_dataset():
 @dataset_bp.route("/dataset/<int:dataset_id>/edit", methods=["GET", "POST"])
 @login_required
 def edit_dataset(dataset_id):
-    # Any type of dataset: each one validates its own files (see BaseDataset.check_files).
     dataset = BaseDatasetRepository().get_or_404(dataset_id)
     if dataset.user_id != current_user.id:
         abort(403)

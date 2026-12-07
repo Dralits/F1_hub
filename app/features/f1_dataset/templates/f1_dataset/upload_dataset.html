@@ -46,8 +46,6 @@
 
                 <div class="text-danger mt-2" id="f1_file_errors" style="display: none"></div>
 
-                {# The upload script collects the inputs of #uploaded_models_form: here, one
-                   hidden csv_files-N input per accepted file. #}
                 <div id="uploaded_models_form">
                     <ul class="mt-2" id="f1_file_list"></ul>
                 </div>
@@ -60,6 +58,3 @@
     {% include "dataset/_upload_submit.html" %}
 
 {% endblock %}
-
-{# This feature's script is declared with register_asset in __init__.py and
-   rendered by base_template.html, so there is no script tag here. #}

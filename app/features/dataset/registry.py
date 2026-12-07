@@ -1,28 +1,16 @@
-"""Registry of the dataset types the hub supports.
+"""Registry of the dataset types, each declared from its feature's ``init_feature()``.
 
-Each type of dataset (UVL, F1, ...) lives in its own feature and declares
-itself here from its ``init_feature()``. Code shared by every type asks the
-registry instead of naming the types, so adding or removing a type only
-touches its own feature and ``[tool.splent]``. For now the sidebar lists an
-upload entry per registered type.
-
-Registration is idempotent by identity: ``create_app()`` runs once per test
-session and again on reload, and must not duplicate entries.
+Shared code, such as the sidebar, lists the types from here instead of naming them.
 """
 
 from dataclasses import dataclass
-from typing import Optional
 
 
 @dataclass(frozen=True)
 class DatasetType:
-    # Polymorphic identity: the value of BaseDataset.dataset_type.
-    identity: str
-    # Short human name, such as "UVL" or "F1".
+    identity: str  # value of BaseDataset.dataset_type
     label: str
-    # Flask endpoint of the type's upload page.
     upload_endpoint: str
-    # Lower sorts first wherever the types are listed.
     order: int = 100
 
 
@@ -34,9 +22,4 @@ def register_dataset_type(dataset_type: DatasetType) -> None:
 
 
 def get_dataset_types() -> list[DatasetType]:
-    """Every registered type, sorted by (order, label)."""
     return sorted(_dataset_types.values(), key=lambda t: (t.order, t.label))
-
-
-def get_dataset_type(identity: str) -> Optional[DatasetType]:
-    return _dataset_types.get(identity)

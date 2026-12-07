@@ -14,8 +14,7 @@ init_blueprint_api(api)
 
 
 def init_feature(app: Flask) -> None:
-    """Declare this feature's javascript, its UVL dataset type and the registry's template global."""
+    """Declare this feature's javascript and the UVL dataset type, and expose the types to the sidebar."""
     register_asset("js", "dataset.assets", subfolder="js", filename="scripts.js")
     register_dataset_type(DatasetType(identity="uvl", label="UVL", upload_endpoint="dataset.create_dataset", order=10))
-    # The sidebar in base_template.html lists an upload entry per dataset type.
     app.add_template_global(get_dataset_types, "get_dataset_types")

@@ -294,11 +294,7 @@ def test_upload_rejects_a_grand_prix_repeated_across_files(test_client, uploads)
 
 
 def _upload(test_client, *names) -> dict:
-    """Upload and publish an F1 dataset with the given data files.
-
-    Returns what the tests need of it, read inside an app context: its id,
-    owner, DOI and file ids by name.
-    """
+    """Upload and publish an F1 dataset; returns its id, owner, DOI and file ids by name."""
     user_id = signup(test_client)
     for name in names:
         stage(test_client, name, data_file(name))
