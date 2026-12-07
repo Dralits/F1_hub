@@ -90,12 +90,18 @@ chico sundermann">
                         Datasets
                     </li>
 
-                    <li class="sidebar-item {{ 'active' if request.endpoint == 'dataset.create_dataset' else '' }}">
-                        <a class="sidebar-link" href="{{ url_for('dataset.create_dataset') }}">
+                    {# One upload entry per dataset type, declared by each type's feature
+                       in the dataset registry (app/features/dataset/registry.py). #}
+                    {% if get_dataset_types is defined %}
+                    {% for dataset_type in get_dataset_types() %}
+                    <li class="sidebar-item {{ 'active' if request.endpoint == dataset_type.upload_endpoint else '' }}">
+                        <a class="sidebar-link" href="{{ url_for(dataset_type.upload_endpoint) }}">
                             <i class="align-middle" data-feather="upload"></i> <span
-                                class="align-middle">Upload dataset</span>
+                                class="align-middle">Upload {{ dataset_type.label }} dataset</span>
                         </a>
                     </li>
+                    {% endfor %}
+                    {% endif %}
 
                     <li class="sidebar-item {{ 'active' if request.endpoint == 'dataset.list_dataset' else '' }}">
                         <a class="sidebar-link" href="{{ url_for('dataset.list_dataset') }}">

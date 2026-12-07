@@ -17,6 +17,7 @@ These tests run against the live application and the seeded development
 database, not the test database. There is no fixture and no reset between
 tests, so keep them read-only or clean up after yourself.
 """
+
 import pytest
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
@@ -27,22 +28,19 @@ from tests.selenium_support import close_driver, get_host_for_selenium_testing, 
 pytestmark = pytest.mark.e2e
 
 
-def test_f1_dataset_index():
+def test_f1_upload_page_asks_anonymous_visitors_to_log_in():
     driver = initialize_driver()
     try:
         host = get_host_for_selenium_testing()
-        driver.get(f"{host}/f1_dataset")
+        driver.get(f"{host}/f1_dataset/upload")
         WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.TAG_NAME, "body")))
 
-        # Scaffolding a feature does not load it: it has to be declared in
-        # [tool.splent] in the root pyproject.toml first. Until then this route
-        # answers the 404 page, which also has a body, so assert the real page
-        # rendered rather than letting the test pass on a 404.
+        # The feature has to be declared in [tool.splent] in the root
+        # pyproject.toml to be loaded; otherwise this route is the 404 page.
         assert "Page not found" not in driver.title, (
-            "/f1_dataset rendered the 404 page. Add 'f1_dataset' to [tool.splent] "
+            "/f1_dataset/upload rendered the 404 page. Add 'f1_dataset' to [tool.splent] "
             "in the root pyproject.toml and restart the app."
         )
-
-        # TODO: assert on what the user actually sees on this page.
+        assert "/login" in driver.current_url
     finally:
         close_driver(driver)

@@ -1,0 +1,5 @@
+nombre_gran_premio,temporada,fecha,pais,ciudad,circuito,num_vueltas,longitud_circuito_km,nocturna,lluvia,temperatura_pista_c,safety_car_deployed,red_flag,piloto,equipo,posicion_salida,posicion_final,abandono
+Gran Premio de Singapur,2024,2024-09-22,Singapur,Singapur,Marina Bay Street Circuit,62,4.940,true,true,36.0,false,true,Lando Norris,McLaren,1,1,false
+Gran Premio de Singapur,2024,2024-09-22,Singapur,Singapur,Marina Bay Street Circuit,62,4.940,true,true,36.0,false,true,Max Verstappen,Red Bull,2,2,false
+Gran Premio de Singapur,2024,2024-09-22,Singapur,Singapur,Marina Bay Street Circuit,62,4.940,true,true,36.0,false,true,Oscar Piastri,McLaren,5,3,false
+Gran Premio de Singapur,2024,2024-09-22,Singapur,Singapur,Marina Bay Street Circuit,62,4.940,true,true,36.0,false,true,Fernando Alonso,Aston Martin,10,,true

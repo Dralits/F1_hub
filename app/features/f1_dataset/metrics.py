@@ -1,4 +1,4 @@
-"""Metrics of a Grand Prix, computed from its validated rows.
+"""Metrics of the Grands Prix of an F1 dataset.
 
 ``summarize_race`` turns the rows of one race (as parsed by the validator) into
 a summary with the results the founding charter asks for: pole position,
@@ -7,6 +7,11 @@ incidents, fastest lap, top speeds, fastest pit stop, best start and most
 overtakes. The summary only holds JSON types, so it can be stored as is.
 
 A metric that needs an optional column the file does not fill is ``None``.
+
+``aggregate_races`` combines the summaries of every race of a dataset, from all
+its files, into the values stored on the dataset for searching and filtering:
+seasons, circuits, countries, drivers, teams, winners and whether any race was
+wet, at night, or had a safety car or a red flag.
 """
 
 from typing import Optional
@@ -65,6 +70,7 @@ def summarize_race(rows: list[dict]) -> dict:
         "safety_car": event["safety_car_deployed"],
         "red_flag": event["red_flag"],
         "drivers": len(rows),
+        "participants": [_driver(row) for row in rows],
         "retirements": sum(1 for row in rows if row["abandono"]),
         "pole": _driver(pole),
         "winner": _driver(classified[0]),
@@ -76,4 +82,33 @@ def summarize_race(rows: list[dict]) -> dict:
         "fastest_pit_stop": _best(rows, "parada_boxes_mas_rapida_s", lowest=True, key="time_s"),
         "best_start": _best_start(classified),
         "most_overtakes": _best(rows, "adelantamientos", lowest=False, key="overtakes"),
+    }
+
+
+def _distinct(values) -> list:
+    """The values without repeats, sorted."""
+    return sorted(set(values))
+
+
+def aggregate_races(races: list[dict], total_rows: int) -> dict:
+    """Dataset-level metrics from the summaries of all its races.
+
+    The keys are the metric columns of ``F1Dataset``. Lists hold distinct
+    values, sorted, so they read the same however the files are ordered.
+    """
+    return {
+        "seasons": _distinct(race["season"] for race in races),
+        "circuits": _distinct(race["circuit"] for race in races),
+        "countries": _distinct(race["country"] for race in races),
+        "drivers": _distinct(entry["driver"] for race in races for entry in race["participants"]),
+        "teams": _distinct(entry["team"] for race in races for entry in race["participants"]),
+        "winners": _distinct(race["winner"]["driver"] for race in races),
+        "grand_prix_count": len(races),
+        "total_rows": total_rows,
+        "total_laps": sum(race["laps"] for race in races),
+        "has_rain": any(race["rain"] for race in races),
+        "has_night_race": any(race["night"] for race in races),
+        "has_safety_car": any(race["safety_car"] for race in races),
+        "has_red_flag": any(race["red_flag"] for race in races),
+        "race_summaries": races,
     }

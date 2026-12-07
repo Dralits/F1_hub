@@ -1,0 +1,65 @@
+{% extends "base_template.html" %}
+
+{% block title %}Upload F1 dataset{% endblock %}
+
+{% block content %}
+
+    {# Read by dataset/_upload_submit.html. #}
+    {% set upload_url = url_for('f1_dataset.upload_dataset') %}
+    {% set upload_agreement_subject = "dataset files" %}
+
+    <h1 class="h2 mb-3"><b>Upload</b> F1 dataset</h1>
+
+    {% include "dataset/_upload_notices.html" %}
+
+    <div class="row">
+
+        {% include "dataset/_upload_basic_info.html" %}
+
+        <div class="col-xl-6 col-lg-12 col-md-12 col-sm-12">
+
+            <h1 class="h3 mb-3 mt-2">Grand Prix CSV files</h1>
+
+            <div style="padding-left: 2rem">
+
+                <p class="text-muted">
+                    One row per driver and Grand Prix; a file may hold several Grands Prix.
+                    Each file is checked as soon as you drop it.
+                </p>
+
+                <details class="mb-3">
+                    <summary>Columns</summary>
+                    <p class="mb-1 mt-2"><b>Required, about the Grand Prix</b> (the same on every row of a race):</p>
+                    <code>{{ event_columns | join(", ") }}</code>
+                    <p class="mb-1 mt-2"><b>Required, about the driver:</b></p>
+                    <code>{{ required_driver_columns | join(", ") }}</code>
+                    <p class="mb-1 mt-2"><b>Optional:</b></p>
+                    <code>{{ optional_driver_columns | join(", ") }}</code>
+                    <p class="mb-0 mt-2">
+                        UTF-8, comma separated, decimal point. Dates as YYYY-MM-DD; booleans as true/false.
+                        <code>posicion_final</code> may be empty for a driver who retired.
+                    </p>
+                </details>
+
+                <form action="{{ url_for('f1_dataset.upload_file') }}" class="dropzone" id="f1Dropzone">
+                </form>
+
+                <div class="text-danger mt-2" id="f1_file_errors" style="display: none"></div>
+
+                {# The upload script collects the inputs of #uploaded_models_form: here, one
+                   hidden csv_files-N input per accepted file. #}
+                <div id="uploaded_models_form">
+                    <ul class="mt-2" id="f1_file_list"></ul>
+                </div>
+
+            </div>
+        </div>
+
+    </div>
+
+    {% include "dataset/_upload_submit.html" %}
+
+{% endblock %}
+
+{# This feature's script is declared with register_asset in __init__.py and
+   rendered by base_template.html, so there is no script tag here. #}

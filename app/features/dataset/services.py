@@ -290,7 +290,13 @@ class DataSetService(BaseService):
 
         staging_dir = tempfile.mkdtemp()
         try:
-            added, error = self._stage_new_files(new_files, staging_dir, taken={hubfile.name for hubfile in kept})
+            added, error = self._stage_new_files(
+                new_files,
+                staging_dir,
+                taken={hubfile.name for hubfile in kept},
+                extension=dataset.get_file_extension(),
+                label=dataset.get_dataset_type_label(),
+            )
             if error:
                 return {"status": "error", "code": 400, "message": error}
             if not kept and not added:
@@ -301,6 +307,15 @@ class DataSetService(BaseService):
                 [(hubfile.name, hubfile.checksum) for hubfile in kept] + [(f["name"], f["checksum"]) for f in added]
             )
             files_changed = before != after
+
+            # The files the dataset would hold, as (name, path): each type checks them its own way.
+            folder = self.dataset_folder(dataset)
+            paths = [(hubfile.name, os.path.join(folder, hubfile.name)) for hubfile in kept]
+            paths += [(f["name"], f["path"]) for f in added]
+            if files_changed:
+                errors = dataset.check_files(paths)
+                if errors:
+                    return {"status": "error", "code": 400, "message": " ".join(errors)}
 
             meta = dataset.ds_meta_data
             metadata_changed = any((getattr(meta, key) or None) != (value or None) for key, value in metadata.items())
@@ -313,9 +328,6 @@ class DataSetService(BaseService):
             zenodo = ZenodoService()
             try:
                 if files_changed:
-                    folder = self.dataset_folder(dataset)
-                    paths = [(hubfile.name, os.path.join(folder, hubfile.name)) for hubfile in kept]
-                    paths += [(f["name"], f["path"]) for f in added]
                     published = zenodo.publish_new_version_from_paths(dataset, meta.deposition_id, paths)
                 else:
                     zenodo.update_metadata(meta.deposition_id, dataset)
@@ -326,6 +338,7 @@ class DataSetService(BaseService):
 
             if files_changed:
                 self._replace_files(dataset, removed, added)
+                dataset.refresh_from_files(paths)
                 old_doi = meta.dataset_doi
                 meta.deposition_id = published["id"]
                 meta.dataset_doi = published["doi"]
@@ -342,14 +355,16 @@ class DataSetService(BaseService):
             shutil.rmtree(staging_dir, ignore_errors=True)
 
     @staticmethod
-    def _stage_new_files(new_files, staging_dir: str, taken: set) -> tuple[list[dict], Optional[str]]:
+    def _stage_new_files(
+        new_files, staging_dir: str, taken: set, extension: str = ".uvl", label: str = "UVL"
+    ) -> tuple[list[dict], Optional[str]]:
         """Save the uploads in ``staging_dir``. Returns them, or an error message."""
         added = []
         taken = set(taken)
         for upload in new_files:
             name = secure_filename(upload.filename or "")
-            if not name.lower().endswith(".uvl"):
-                return [], f"{upload.filename} is not a UVL file."
+            if not name.lower().endswith(extension):
+                return [], f"{upload.filename} is not a {label} file."
             if name in taken:
                 return [], f"The dataset already has a file named {name}. Remove it to replace it."
             path = os.path.join(staging_dir, name)

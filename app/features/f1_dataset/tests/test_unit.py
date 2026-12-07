@@ -12,6 +12,7 @@ import io
 
 import pytest
 
+from app.features.f1_dataset.metrics import aggregate_races
 from app.features.f1_dataset.validators import (
     MAX_ERRORS,
     REQUIRED_COLUMNS,
@@ -494,6 +495,59 @@ def test_same_name_in_another_season_is_another_race():
 
     assert result.is_valid, result.errors
     assert [race["season"] for race in result.races] == [2024, 2023]
+
+
+# --------------------------------------------------------------------------
+# Dataset-level metrics
+# --------------------------------------------------------------------------
+
+
+def test_race_summary_lists_every_participant():
+    race = validate_f1_csv_text(_csv(_rows())).races[0]
+
+    assert race["participants"][-1] == {"driver": "Alex Albon", "team": "Williams"}
+    assert len(race["participants"]) == 5
+
+
+def test_aggregate_races_of_a_dataset():
+    singapore = {
+        **MONZA,
+        "nombre_gran_premio": "Gran Premio de Singapur",
+        "fecha": "2024-09-22",
+        "pais": "Singapur",
+        "ciudad": "Singapur",
+        "circuito": "Marina Bay",
+        "num_vueltas": "62",
+        "nocturna": "true",
+        "safety_car_deployed": "false",
+    }
+    monza_2023 = {**MONZA, "temporada": "2023", "fecha": "2023-09-03", "safety_car_deployed": "false"}
+    result = validate_f1_csv_text(_csv(_rows() + _rows(event=singapore) + _rows(event=monza_2023)))
+
+    metrics = aggregate_races(result.races, result.total_rows)
+
+    assert metrics["seasons"] == [2023, 2024]
+    assert metrics["circuits"] == ["Autodromo Nazionale Monza", "Marina Bay"]
+    assert metrics["countries"] == ["Italia", "Singapur"]
+    assert metrics["winners"] == ["Charles Leclerc"]
+    assert "Alex Albon" in metrics["drivers"]  # retired, but took part
+    assert metrics["teams"] == ["Ferrari", "McLaren", "Red Bull", "Williams"]
+    assert metrics["grand_prix_count"] == 3
+    assert metrics["total_rows"] == 15
+    assert metrics["total_laps"] == 53 + 62 + 53
+    assert metrics["has_rain"] is False
+    assert metrics["has_night_race"] is True
+    assert metrics["has_safety_car"] is True
+    assert metrics["has_red_flag"] is False
+    assert metrics["race_summaries"] == result.races
+
+
+def test_aggregate_of_no_races():
+    metrics = aggregate_races([], 0)
+
+    assert metrics["seasons"] == []
+    assert metrics["grand_prix_count"] == 0
+    assert metrics["has_rain"] is False
 
 
 # --------------------------------------------------------------------------

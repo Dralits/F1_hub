@@ -16,6 +16,7 @@ from flask_login import current_user, login_required
 
 from app.features.dataset import dataset_bp
 from app.features.dataset.forms import DataSetEditForm, DataSetForm
+from app.features.dataset.repositories import BaseDatasetRepository
 from app.features.dataset.services import (
     DataSetService,
     DOIMappingService,
@@ -59,7 +60,8 @@ def upload_dataset():
 @dataset_bp.route("/dataset/<int:dataset_id>/edit", methods=["GET", "POST"])
 @login_required
 def edit_dataset(dataset_id):
-    dataset = dataset_service.get_or_404(dataset_id)
+    # Any type of dataset: each one validates its own files (see BaseDataset.check_files).
+    dataset = BaseDatasetRepository().get_or_404(dataset_id)
     if dataset.user_id != current_user.id:
         abort(403)
     if not dataset_service.is_published(dataset):

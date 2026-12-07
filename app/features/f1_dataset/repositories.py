@@ -1,5 +1,6 @@
-from app.features.f1_dataset.models import F1Dataset
 from splent_framework.repositories.BaseRepository import BaseRepository
+
+from app.features.f1_dataset.models import F1Dataset
 
 
 class F1DatasetRepository(BaseRepository):

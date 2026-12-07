@@ -23,7 +23,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
-from app.features.f1_dataset.metrics import summarize_race
+from app.features.f1_dataset.metrics import aggregate_races, summarize_race
 
 ALLOWED_EXTENSION = ".csv"
 MAX_ERRORS = 20
@@ -218,6 +218,34 @@ def validate_f1_csv(path: str) -> F1ValidationResult:
     except UnicodeDecodeError:
         return F1ValidationResult(errors=["El archivo debe estar codificado en UTF-8."])
     return validate_f1_csv_text(text)
+
+
+def validate_dataset_files(files: list[tuple[str, str]]) -> tuple[dict | None, list[str]]:
+    """Validate all the CSV files of a dataset and compute its metrics.
+
+    ``files`` are ``(name, path)`` pairs. Returns ``(metrics, [])``, with the
+    values of ``F1Dataset``'s metric columns, or ``(None, errors)``. Besides
+    each file's own rules, a Grand Prix may only be in one file of a dataset.
+    """
+    races, errors = [], []
+    total_rows = 0
+    seen: dict = {}
+    for name, path in files:
+        result = validate_f1_csv(path)
+        errors.extend(f"{name}: {error}" for error in result.errors)
+        for race in result.races:
+            key = (race["season"], race["grand_prix"])
+            if key in seen:
+                errors.append(
+                    f"{name}: el Gran Premio '{race['grand_prix']}' ({race['season']}) ya está en {seen[key]}."
+                )
+            else:
+                seen[key] = name
+                races.append(race)
+        total_rows += result.total_rows
+    if errors:
+        return None, errors
+    return aggregate_races(races, total_rows), []
 
 
 def validate_f1_csv_text(text: str) -> F1ValidationResult:
