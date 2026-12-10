@@ -115,6 +115,31 @@ class F1Dataset(BaseDataset):
             return []
         return [BaseDataset.id.in_(db.select(cls.id).where(*conditions))]
 
+    @classmethod
+    def search_text_fields(cls) -> dict:
+        return {
+            "f1.drivers": ("Drivers", 1.5),
+            "f1.teams": ("Teams", 1.5),
+            "f1.circuits": ("Circuits", 1.5),
+            "f1.countries": ("Countries", 1),
+        }
+
+    def search_document(self) -> dict:
+        return {"f1": {column: getattr(self, column) for column in (*LIST_FILTERS.values(), *FLAG_FILTERS.values())}}
+
+    @classmethod
+    def search_filters(cls, filters: dict) -> list[dict]:
+        # The filters of explore_conditions, on the indexed columns.
+        clauses = []
+        for name, column in LIST_FILTERS.items():
+            if filters.get(name) not in (None, "", "any"):
+                field = "f1.seasons" if column == "seasons" else f"f1.{column}.keyword"
+                clauses.append({"term": {field: filters[name]}})
+        for name, column in FLAG_FILTERS.items():
+            if filters.get(name) in (True, "true", "on"):
+                clauses.append({"term": {f"f1.{column}": True}})
+        return clauses
+
     def apply_metrics(self, metrics: dict) -> None:
         for column in self.METRIC_COLUMNS:
             setattr(self, column, metrics[column])

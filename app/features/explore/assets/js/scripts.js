@@ -51,9 +51,10 @@ function send_query() {
 
                     console.log(data);
                     document.getElementById('results').innerHTML = '';
+                    render_facets(data.facets);
 
                     // results counter
-                    const resultCount = data.length;
+                    const resultCount = data.datasets.length;
                     const resultText = resultCount === 1 ? 'dataset' : 'datasets';
                     document.getElementById('results_number').textContent = `${resultCount} ${resultText} found`;
 
@@ -65,14 +66,16 @@ function send_query() {
                     }
 
 
-                    data.forEach(dataset => {
+                    data.datasets.forEach(dataset => {
+                        // With Elasticsearch, what matched the query comes with its words in <mark>.
+                        const highlight = dataset.highlight || {matches: []};
                         let card = document.createElement('div');
                         card.className = 'col-12';
                         card.innerHTML = `
                             <div class="card">
                                 <div class="card-body">
                                     <div class="d-flex align-items-center justify-content-between">
-                                        <h3><a href="${dataset.url}">${dataset.title}</a></h3>
+                                        <h3><a href="${dataset.url}">${highlight.title || dataset.title}</a></h3>
                                         <div>
                                             <span class="badge bg-dark">${dataset.dataset_type_label}</span>
                                             <span class="badge bg-primary" style="cursor: pointer;" onclick="set_publication_type_as_query('${dataset.publication_type}')">${dataset.publication_type}</span>
@@ -88,7 +91,7 @@ function send_query() {
                                             </span>
                                         </div>
                                         <div class="col-md-8 col-12">
-                                            <p class="card-text">${dataset.description}</p>
+                                            <p class="card-text">${highlight.description || dataset.description}</p>
                                         </div>
 
                                     </div>
@@ -120,6 +123,17 @@ function send_query() {
                                         </div>
 
                                     </div>
+
+                                    ${highlight.matches.map(match => `
+                                        <div class="row mb-2">
+                                            <div class="col-md-4 col-12">
+                                                <span class=" text-secondary">${match.label}</span>
+                                            </div>
+                                            <div class="col-md-8 col-12">
+                                                <p class="card-text">${match.fragments.join(' \u2026 ')}</p>
+                                            </div>
+                                        </div>
+                                    `).join('')}
 
                                     <div class="row">
 
@@ -172,7 +186,47 @@ function collect_search_criteria() {
             criteria[element.name] = element.value;
         }
     });
+    Object.entries(selectedFacets).forEach(([name, value]) => criteria[name] = [value]);
     return criteria;
+}
+
+// Facets of the Elasticsearch search: the results counted by tag, author,
+// publication type and year. Clicking a value narrows the results to it, and
+// clicking it again undoes that. The publication type is the select's value.
+const selectedFacets = {};
+const FACET_TITLES = {tags: 'Tags', authors: 'Authors', publication_type: 'Publication type', years: 'Year'};
+
+function render_facets(facets) {
+    const container = document.getElementById('facets');
+    container.innerHTML = '';
+    Object.entries(facets).forEach(([name, buckets]) => {
+        if (buckets.length === 0) return;
+        const select = name === 'publication_type' ? document.getElementById('publication_type') : null;
+        const group = document.createElement('div');
+        group.className = 'mb-2';
+        group.innerHTML = `<span class="text-secondary me-2">${FACET_TITLES[name]}</span>`;
+        buckets.forEach(bucket => {
+            const value = String(bucket.value);
+            const selected = select ? select.value === value : String(selectedFacets[name]) === value;
+            const option = select && Array.from(select.options).find(option => option.value === value);
+            const badge = document.createElement('span');
+            badge.className = selected ? 'badge bg-primary me-1' : 'badge bg-light text-dark border me-1';
+            badge.style.cursor = 'pointer';
+            badge.textContent = `${option ? option.text : value} (${bucket.count})`;
+            badge.addEventListener('click', () => {
+                if (select) {
+                    select.value = selected ? 'any' : value;
+                } else if (selected) {
+                    delete selectedFacets[name];
+                } else {
+                    selectedFacets[name] = bucket.value;
+                }
+                document.getElementById('query').dispatchEvent(new Event('input', {bubbles: true}));
+            });
+            group.appendChild(badge);
+        });
+        container.appendChild(group);
+    });
 }
 
 function show_dataset_type_filters() {
@@ -227,7 +281,7 @@ function clearFilters() {
     // Reset the sorting option
     let sortingOptions = document.querySelectorAll('[name="sorting"]');
     sortingOptions.forEach(option => {
-        option.checked = option.value == "newest"; // replace "default" with whatever your default value is
+        option.checked = option.value == "relevance"; // replace "default" with whatever your default value is
         // option.dispatchEvent(new Event('input', {bubbles: true}));
     });
 
@@ -240,6 +294,7 @@ function clearFilters() {
             element.value = "any";
         }
     });
+    Object.keys(selectedFacets).forEach(name => delete selectedFacets[name]);
 
     // Perform a new search with the reset filters
     queryInput.dispatchEvent(new Event('input', {bubbles: true}));

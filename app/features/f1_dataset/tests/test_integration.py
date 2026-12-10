@@ -501,7 +501,7 @@ def explorer(test_client, uploads, fakenodo):
 def _explore(test_client, **criteria) -> list[str]:
     response = test_client.post("/explore", json=criteria)
     assert response.status_code == 200
-    return sorted(dataset["title"] for dataset in response.get_json())
+    return sorted(dataset["title"] for dataset in response.get_json()["datasets"])
 
 
 def test_explore_lists_every_type_and_filters_by_type(explorer):
@@ -511,7 +511,7 @@ def test_explore_lists_every_type_and_filters_by_type(explorer):
 
 
 def test_explore_results_carry_their_type(explorer):
-    results = explorer.post("/explore", json={}).get_json()
+    results = explorer.post("/explore", json={}).get_json()["datasets"]
 
     assert {dataset["title"]: dataset["dataset_type_label"] for dataset in results} == {
         "Car models": "UVL",
