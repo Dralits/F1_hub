@@ -1,0 +1,56 @@
+{% extends "base_template.html" %}
+
+{% block title %}Two-factor authentication{% endblock %}
+
+{% block content %}
+
+<h1 class="h3 mb-3">Two-factor authentication</h1>
+
+{% include "auth/_flashes.html" %}
+
+<div class="row">
+    <div class="col-12 col-md-8 col-lg-6">
+        <div class="alert alert-success" role="alert">
+            <div class="alert-message">Two-factor authentication is <b>enabled</b>.
+                You have <b id="remaining_codes">{{ remaining_codes }}</b> unused recovery codes.</div>
+        </div>
+
+        <div class="card shadow-sm mb-3">
+            <div class="card-body">
+                <h5 class="card-title">New recovery codes</h5>
+                <p>Replaces every recovery code. Type a current code from your authenticator app.</p>
+                <form action="{{ url_for('auth.regenerate_recovery_codes') }}" method="post" novalidate>
+                    {{ form.hidden_tag() }}
+                    <div class="mb-3">
+                        <input class="form-control" name="code" placeholder="123456" autocomplete="one-time-code"
+                               aria-label="Authentication code">
+                        {% if error and error_action == 'regenerate' %}
+                        <span style="color: red;">{{ error }}</span>
+                        {% endif %}
+                    </div>
+                    <button type="submit" class="btn btn-secondary">Generate new recovery codes</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h5 class="card-title">Disable two-factor authentication</h5>
+                <p>Type a current code from your authenticator app, or a recovery code.</p>
+                <form action="{{ url_for('auth.disable_two_factor') }}" method="post" novalidate>
+                    {{ form.hidden_tag() }}
+                    <div class="mb-3">
+                        <input class="form-control" name="code" placeholder="123456 or recovery code"
+                               autocomplete="one-time-code" aria-label="Authentication code">
+                        {% if error and error_action == 'disable' %}
+                        <span style="color: red;">{{ error }}</span>
+                        {% endif %}
+                    </div>
+                    <button type="submit" class="btn btn-danger">Disable</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

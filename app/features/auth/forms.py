@@ -16,3 +16,10 @@ class LoginForm(FlaskForm):
     password = PasswordField("Password", validators=[DataRequired()])
     remember_me = BooleanField("Remember me")
     submit = SubmitField("Login")
+
+
+class TwoFactorCodeForm(FlaskForm):
+    """One code: a 6-digit TOTP code or, where accepted, a recovery code."""
+
+    code = StringField("Authentication code", validators=[DataRequired(), Length(max=32)])
+    submit = SubmitField("Verify")
