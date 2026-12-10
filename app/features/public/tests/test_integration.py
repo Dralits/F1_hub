@@ -14,8 +14,8 @@ pytestmark = pytest.mark.integration
 def _seed_landing_page_data():
     """Populate the DB with deliberately distinct counts per statistic.
 
-    2 synchronized datasets, 1 draft, 3 feature models, 4 dataset views,
-    5 feature model views, 6 dataset downloads, 7 feature model downloads.
+    2 synchronized datasets, 1 draft, 3 files, 4 dataset views,
+    5 file views, 6 dataset downloads, 7 file downloads.
     """
     user = User(email="owner@example.com", password="ownerpass")
     db.session.add(user)
@@ -46,14 +46,12 @@ def _seed_landing_page_data():
         db.session.add(FeatureModel(data_set_id=alpha.id))
     db.session.commit()
 
-    hubfile = Hubfile(
-        name="model.uvl",
-        checksum="abc123",
-        size=1024,
-        feature_model_id=FeatureModel.query.first().id,
-    )
-    db.session.add(hubfile)
+    for index, feature_model in enumerate(FeatureModel.query.all()):
+        db.session.add(
+            Hubfile(name=f"model{index}.uvl", checksum="abc123", size=1024, feature_model_id=feature_model.id)
+        )
     db.session.commit()
+    hubfile = Hubfile.query.first()
 
     db.session.add_all([DSViewRecord(dataset_id=alpha.id, view_cookie=f"dsv-{i}") for i in range(4)])
     db.session.add_all([HubfileViewRecord(file_id=hubfile.id, view_cookie=f"fmv-{i}") for i in range(5)])
@@ -70,11 +68,11 @@ def test_index_renders_on_an_empty_database(test_app, test_client):
     html = response.get_data(as_text=True)
     assert "Hub statistics" in html
     assert "0 datasets" in html
-    assert "0 feature models" in html
+    assert "0 files" in html
     assert "0 datasets viewed" in html
-    assert "0 feature models viewed" in html
+    assert "0 files viewed" in html
     assert "0 datasets downloaded" in html
-    assert "0 feature models downloaded" in html
+    assert "0 files downloaded" in html
 
 
 def test_index_shows_the_hub_statistics(test_app, test_client):
@@ -84,11 +82,11 @@ def test_index_shows_the_hub_statistics(test_app, test_client):
     html = test_client.get("/").get_data(as_text=True)
 
     assert "2 datasets" in html
-    assert "3 feature models" in html
+    assert "3 files" in html
     assert "4 datasets viewed" in html
-    assert "5 feature models viewed" in html
+    assert "5 files viewed" in html
     assert "6 datasets downloaded" in html
-    assert "7 feature models downloaded" in html
+    assert "7 files downloaded" in html
 
 
 def test_index_lists_only_synchronized_datasets(test_app, test_client):

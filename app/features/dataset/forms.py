@@ -112,7 +112,7 @@ UVLDatasetForm = DataSetForm
 
 
 class DataSetEditForm(BaseDatasetForm):
-    """Edits a published dataset: its metadata, and which UVL files it holds.
+    """Edits a published dataset of any type: its metadata, and which files it holds.
 
     The dataset DOI is Zenodo's to give, and authors cannot be edited yet, so
     both fields of the upload form are left out.
@@ -128,7 +128,7 @@ class DataSetEditForm(BaseDatasetForm):
         widget=ListWidget(prefix_label=False),
         option_widget=CheckboxInput(),
     )
-    new_files = MultipleFileField("Add UVL models")
+    new_files = MultipleFileField("Add files")
     submit = SubmitField("Save changes")
 
     @classmethod
@@ -145,6 +145,7 @@ class DataSetEditForm(BaseDatasetForm):
             }
         )
         form.remove_files.choices = [(hubfile.id, hubfile.name) for hubfile in dataset.files()]
+        form.new_files.label.text = f"Add {dataset.get_dataset_type_label()} files"
         return form
 
     def get_dsmetadata(self):

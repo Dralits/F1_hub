@@ -13,7 +13,7 @@
                     <p class="p-0 m-0">
                         Changing only the metadata updates the record on Zenodo and keeps its DOI
                         (<code>{{ dataset.ds_meta_data.dataset_doi }}</code>).
-                        Adding or removing UVL models publishes a <b>new version</b> with a new DOI under the
+                        Adding or removing files publishes a <b>new version</b> with a new DOI under the
                         same concept DOI. Links to the current DOI will lead to the new version.
                     </p>
                 </div>
@@ -74,10 +74,10 @@
             </div>
 
             <div class="col-xl-6 col-lg-12">
-                <h1 class="h3 mb-3">UVL models</h1>
+                <h1 class="h3 mb-3">{{ dataset.get_dataset_type_label() }} files</h1>
 
                 <div style="padding-left: 2rem">
-                    <p class="text-secondary mb-2">Tick the models to remove from the dataset.</p>
+                    <p class="text-secondary mb-2">Tick the files to remove from the dataset.</p>
                     <ul class="list-unstyled mb-4" id="current_files">
                         {% for option in form.remove_files %}
                             <li class="form-check">
@@ -89,9 +89,9 @@
 
                     <div class="mb-3">
                         {{ form.new_files.label(class="form-label") }}
-                        {{ form.new_files(class="form-control", accept=".uvl", multiple=True) }}
+                        {{ form.new_files(class="form-control", accept=dataset.get_file_extension(), multiple=True) }}
                         <small class="text-secondary">
-                            To replace a model, tick it for removal and upload the new file with the same name.
+                            To replace a file, tick it for removal and upload the new one with the same name.
                         </small>
                     </div>
                 </div>

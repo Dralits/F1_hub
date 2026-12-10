@@ -6,8 +6,9 @@ seeded development database rather than the test database. Run with::
 
     rosemary test profile --e2e
 
-The seeded users are user1 (John Doe, datasets 1 and 3) and user2 (Jane
-Doe, datasets 2 and 4), both with password 1234.
+The seeded users are user1 (John Doe, UVL datasets 1 and 3 and two F1
+datasets) and user2 (Jane Doe, UVL datasets 2 and 4 and one F1 dataset),
+both with password 1234.
 
 ``/profile/edit`` writes to that shared database, so the tests here never
 change it: the save path is exercised by resubmitting the values already
@@ -31,16 +32,25 @@ USER_ONE = {
     "name": "John",
     "surname": "Doe",
     "affiliation": "Some University",
-    "datasets": {"Sample dataset 1": "10.1234/dataset1", "Sample dataset 3": "10.1234/dataset3"},
-    "foreign_datasets": ["Sample dataset 2", "Sample dataset 4"],
+    "datasets": {
+        "Sample dataset 1": "10.1234/dataset1",
+        "Sample dataset 3": "10.1234/dataset3",
+        "Europa 2024": "10.1234/dataset5",
+        "Carreras con lluvia 2024": "10.1234/dataset7",
+    },
+    "foreign_datasets": ["Sample dataset 2", "Sample dataset 4", "Carreras nocturnas 2024"],
 }
 USER_TWO = {
     "email": "user2@example.com",
     "name": "Jane",
     "surname": "Doe",
     "affiliation": "Some University",
-    "datasets": {"Sample dataset 2": "10.1234/dataset2", "Sample dataset 4": "10.1234/dataset4"},
-    "foreign_datasets": ["Sample dataset 1", "Sample dataset 3"],
+    "datasets": {
+        "Sample dataset 2": "10.1234/dataset2",
+        "Sample dataset 4": "10.1234/dataset4",
+        "Carreras nocturnas 2024": "10.1234/dataset6",
+    },
+    "foreign_datasets": ["Sample dataset 1", "Sample dataset 3", "Europa 2024", "Carreras con lluvia 2024"],
 }
 
 

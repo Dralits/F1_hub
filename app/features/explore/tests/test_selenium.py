@@ -25,13 +25,16 @@ from tests.selenium_support import close_driver, get_host_for_selenium_testing, 
 
 pytestmark = pytest.mark.e2e
 
-# Seeded development data. Every seeded dataset is synchronized, so all of
-# them are searchable.
+# Seeded development data, four UVL and three F1 datasets. Every seeded
+# dataset is synchronized, so all of them are searchable.
 SEEDED_DATASET_TITLES = {
     "Sample dataset 1",
     "Sample dataset 2",
     "Sample dataset 3",
     "Sample dataset 4",
+    "Europa 2024",
+    "Carreras nocturnas 2024",
+    "Carreras con lluvia 2024",
 }
 SEEDED_DATASET_COUNT = len(SEEDED_DATASET_TITLES)
 

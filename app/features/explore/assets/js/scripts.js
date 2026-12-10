@@ -30,21 +30,8 @@ function send_query() {
         // the search. When a control fires both, the abort guard collapses
         // them into a single repaint.
         ['input', 'change'].forEach(eventType => filter.addEventListener(eventType, () => {
-            const searchCriteria = {
-                query: document.querySelector('#query').value,
-                publication_type: document.querySelector('#publication_type').value,
-                sorting: document.querySelector('[name="sorting"]:checked').value,
-            };
-
-            // form.hidden_tag() only renders the token while CSRF protection is
-            // on; with WTF_CSRF_ENABLED off (TestingConfig, which the e2e job
-            // runs under) there is no #csrf_token and the search must still run.
-            const csrfInput = document.getElementById('csrf_token');
-            if (csrfInput) {
-                searchCriteria.csrf_token = csrfInput.value;
-            }
-
-            console.log(document.querySelector('#publication_type').value);
+            show_dataset_type_filters();
+            const searchCriteria = collect_search_criteria();
 
             if (inFlightController !== null) {
                 inFlightController.abort();
@@ -87,6 +74,7 @@ function send_query() {
                                     <div class="d-flex align-items-center justify-content-between">
                                         <h3><a href="${dataset.url}">${dataset.title}</a></h3>
                                         <div>
+                                            <span class="badge bg-dark">${dataset.dataset_type_label}</span>
                                             <span class="badge bg-primary" style="cursor: pointer;" onclick="set_publication_type_as_query('${dataset.publication_type}')">${dataset.publication_type}</span>
                                         </div>
                                     </div>
@@ -167,6 +155,33 @@ function send_query() {
     });
 }
 
+// Every named control of the filters is sent, except the filters of a dataset
+// type that is not the selected one. Without CSRF protection (TestingConfig)
+// there is no csrf_token input, and the search still runs.
+function collect_search_criteria() {
+    const selectedType = document.querySelector('#dataset_type').value;
+    const criteria = {};
+    document.querySelectorAll('#filters [name]').forEach(element => {
+        const typeFilters = element.closest('[data-dataset-type]');
+        if (typeFilters && typeFilters.dataset.datasetType !== selectedType) return;
+        if (element.type === 'radio') {
+            if (element.checked) criteria[element.name] = element.value;
+        } else if (element.type === 'checkbox') {
+            if (element.checked) criteria[element.name] = true;
+        } else {
+            criteria[element.name] = element.value;
+        }
+    });
+    return criteria;
+}
+
+function show_dataset_type_filters() {
+    const selectedType = document.querySelector('#dataset_type').value;
+    document.querySelectorAll('#filters [data-dataset-type]').forEach(typeFilters => {
+        typeFilters.style.display = typeFilters.dataset.datasetType === selectedType ? '' : 'none';
+    });
+}
+
 function formatDate(dateString) {
     const options = {day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: 'numeric'};
     const date = new Date(dateString);
@@ -214,6 +229,16 @@ function clearFilters() {
     sortingOptions.forEach(option => {
         option.checked = option.value == "newest"; // replace "default" with whatever your default value is
         // option.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+
+    // Reset the dataset type and the filters of each type
+    document.querySelector('#dataset_type').value = "any";
+    document.querySelectorAll('#filters [data-dataset-type] [name]').forEach(element => {
+        if (element.type === 'checkbox') {
+            element.checked = false;
+        } else {
+            element.value = "any";
+        }
     });
 
     // Perform a new search with the reset filters

@@ -1,0 +1,2 @@
+nombre_gran_premio,temporada,fecha,pais,ciudad,circuito,num_vueltas,longitud_circuito_km,nocturna,lluvia,temperatura_pista_c,safety_car_deployed,red_flag,piloto,equipo,posicion_salida,posicion_final,abandono
+Gran Premio de Italia,2024,2024-09-01,Italia,Monza,Autodromo Nazionale Monza,-53,5.793,false,quizás,42.5,true,false,Charles Leclerc,Ferrari,4,1,false

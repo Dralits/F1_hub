@@ -89,11 +89,13 @@ def test_get_zenodo_url_points_at_the_record_of_the_configured_service(monkeypat
 
 def test_files_and_sizes_are_aggregated_across_feature_models():
     dataset = SimpleNamespace(
+        hubfiles=[],
         feature_models=[
             SimpleNamespace(files=[SimpleNamespace(size=100), SimpleNamespace(size=200)]),
             SimpleNamespace(files=[SimpleNamespace(size=724)]),
-        ]
+        ],
     )
+    dataset.files = lambda: DataSet.files(dataset)
 
     assert DataSet.get_files_count(dataset) == 3
     assert DataSet.get_file_total_size(dataset) == 1024

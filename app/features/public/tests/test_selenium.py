@@ -18,16 +18,20 @@ from tests.selenium_support import close_driver, get_host_for_selenium_testing, 
 
 pytestmark = pytest.mark.e2e
 
-# Seeded development data. The landing page counters are derived from it.
-SEEDED_DATASET_TITLES = {
-    "Sample dataset 1",
-    "Sample dataset 2",
-    "Sample dataset 3",
-    "Sample dataset 4",
-}
-SEEDED_DATASET_COUNT = 4
-SEEDED_FEATURE_MODEL_COUNT = 12
+# Seeded development data: four UVL datasets with 12 files, then three F1
+# datasets with 5 files. The landing page counters are derived from it.
+SEEDED_DATASET_COUNT = 7
+SEEDED_FILE_COUNT = 17
 LATEST_DATASETS_SHOWN = 5
+# The landing page shows the last created datasets: the three F1 ones and the
+# last two UVL ones.
+LATEST_DATASET_TITLES = {
+    "Europa 2024",
+    "Carreras nocturnas 2024",
+    "Carreras con lluvia 2024",
+    "Sample dataset 4",
+    "Sample dataset 3",
+}
 
 # The statistics card carries no id, so anchor on its heading instead of on a
 # deep CSS path.
@@ -72,14 +76,14 @@ def read_statistic(driver, label):
     raise AssertionError(f"No '{label}' statistic on the landing page. Card text was:\n{card.text}")
 
 
-def test_landing_page_reports_the_seeded_dataset_and_feature_model_counts():
+def test_landing_page_reports_the_seeded_dataset_and_file_counts():
     driver = initialize_driver()
     try:
         host = get_host_for_selenium_testing()
         driver.get(f"{host}/")
 
         assert read_statistic(driver, "datasets") == SEEDED_DATASET_COUNT
-        assert read_statistic(driver, "feature models") == SEEDED_FEATURE_MODEL_COUNT
+        assert read_statistic(driver, "files") == SEEDED_FILE_COUNT
     finally:
         close_driver(driver)
 
@@ -94,9 +98,9 @@ def test_landing_page_reports_every_view_and_download_statistic():
         # rather than pinning a value a concurrent visit would invalidate.
         for label in (
             "datasets viewed",
-            "feature models viewed",
+            "files viewed",
             "datasets downloaded",
-            "feature models downloaded",
+            "files downloaded",
         ):
             assert read_statistic(driver, label) >= 0
     finally:
@@ -117,7 +121,7 @@ def test_landing_page_lists_the_latest_datasets_with_links_to_their_doi():
         assert len(links) == expected_cards
 
         titles = {link.text.strip() for link in links}
-        assert titles == SEEDED_DATASET_TITLES
+        assert titles == LATEST_DATASET_TITLES
 
         for link in links:
             assert re.search(r"/doi/10\.\d+/\S+$", link.get_attribute("href"))
