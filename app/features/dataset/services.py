@@ -6,7 +6,7 @@ import tempfile
 import uuid
 from typing import Optional
 
-from flask import request
+from flask import request, session
 from splent_framework.services.BaseService import BaseService
 from werkzeug.utils import secure_filename
 
@@ -16,6 +16,7 @@ from app.features.dataset.models import (
     DOIMapping,
     DSMetaData,
     DSViewRecord,
+    FileProvenance,
     UVLDataset,
 )
 from app.features.dataset.repositories import (
@@ -28,7 +29,7 @@ from app.features.dataset.repositories import (
     UVLDatasetRepository,
 )
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
-from app.features.hubfile.models import HubfileDownloadRecord, HubfileViewRecord
+from app.features.hubfile.models import Hubfile, HubfileDownloadRecord, HubfileViewRecord
 from app.features.hubfile.repositories import (
     HubfileDownloadRecordRepository,
     HubfileRepository,
@@ -249,6 +250,108 @@ class DataSetService(BaseService):
             shutil.rmtree(temp_path)
 
         return {"status": "ok", "code": 200, "message": "Everything works!"}
+
+    def build_from_files(self, form, current_user, files: list[Hubfile]) -> dict:
+        """Create and publish a dataset from ``files`` of published datasets, as an upload is.
+
+        The result is the one of ``upload_dataset`` plus, once created, the ``dataset``.
+        """
+        created = {}
+
+        def create(form, current_user):
+            created["dataset"] = self._create_from_files(form, current_user, files)
+            return created["dataset"]
+
+        result = self.upload_dataset(form=form, current_user=current_user, creator_fn=create)
+        if "dataset" in created:
+            result["dataset"] = created["dataset"]
+        return result
+
+    def _create_from_files(self, form, current_user, files: list[Hubfile]) -> BaseDataset:
+        """Copy ``files`` to the user's temp folder and create the dataset, its files and their provenance.
+
+        The dataset is of the type of the files, which must all be of one type,
+        and it checks them as an upload of that type would. Raises ValueError
+        for the user.
+        """
+        if not files:
+            raise ValueError("Your selection is empty.")
+        if any(not self.is_published(file.data_set) for file in files):
+            raise ValueError("Some selected files no longer belong to a published dataset.")
+        types = {file.data_set.dataset_type for file in files}
+        if len(types) != 1:
+            raise ValueError("All the files of a dataset must be of the same type.")
+        dataset = BaseDataset.__mapper__.polymorphic_map[types.pop()].class_(user_id=current_user.id)
+
+        temp_folder = current_user.temp_folder()
+        os.makedirs(temp_folder, exist_ok=True)
+        paths = []
+        for name, file in zip(self._unique_names(files), files):
+            path = os.path.join(temp_folder, name)
+            shutil.copy(file.get_path(), path)
+            paths.append((name, path))
+
+        db_session = self.repository.session
+        try:
+            errors = dataset.check_files(paths)
+            if errors:
+                raise ValueError(" ".join(errors))
+
+            dsmetadata = self.dsmetadata_repository.create(commit=False, **form.get_dsmetadata())
+            self.author_repository.create(
+                commit=False,
+                ds_meta_data_id=dsmetadata.id,
+                name=f"{current_user.profile.surname}, {current_user.profile.name}",
+                affiliation=current_user.profile.affiliation,
+                orcid=current_user.profile.orcid,
+            )
+            dataset.ds_meta_data_id = dsmetadata.id
+            dataset.refresh_from_files(paths)
+            db_session.add(dataset)
+            db_session.flush()
+
+            for (name, path), source in zip(paths, files):
+                checksum, size = calculate_checksum_and_size(path)
+                hubfile = self.hubfilerepository.create(
+                    commit=False,
+                    name=name,
+                    checksum=checksum,
+                    size=size,
+                    data_set_id=dataset.id,
+                    **dataset.link_new_file(name),
+                )
+                db_session.add(
+                    FileProvenance(
+                        file_id=hubfile.id,
+                        source_file_id=source.id,
+                        source_file_name=source.name,
+                        source_dataset_id=source.data_set.id,
+                        source_dataset_title=source.data_set.ds_meta_data.title,
+                        source_dataset_doi=source.data_set.ds_meta_data.dataset_doi,
+                    )
+                )
+            db_session.commit()
+        except Exception:
+            db_session.rollback()
+            for _name, path in paths:
+                if os.path.exists(path):
+                    os.remove(path)
+            raise
+        return dataset
+
+    @staticmethod
+    def _unique_names(files: list[Hubfile]) -> list[str]:
+        """The names of ``files`` in the new dataset: ``name (n).ext`` for one already taken."""
+        names, taken = [], set()
+        for file in files:
+            base, ext = os.path.splitext(file.name)
+            name, i = file.name, 1
+            while name in taken:
+                name = f"{base} ({i}){ext}"
+                i += 1
+            taken.add(name)
+            names.append(name)
+        return names
 
     @staticmethod
     def dataset_folder(dataset: BaseDataset) -> str:
@@ -500,6 +603,61 @@ class DOIMappingService(BaseService):
             return doi_mapping.dataset_doi_new
         else:
             return None
+
+
+class DatasetSelectionService:
+    """The files a user picks from published datasets to build a dataset of their own.
+
+    The selection lives in the session, tied to the user who made it, and only
+    holds files of one type of dataset.
+    """
+
+    SESSION_KEY = "dataset_selection"
+
+    def get_file_ids(self, user) -> list[int]:
+        selection = session.get(self.SESSION_KEY) or {}
+        if selection.get("user_id") != user.id:
+            return []
+        return list(selection.get("file_ids", []))
+
+    def get_files(self, user) -> list[Hubfile]:
+        """The selected files that still exist, in the order they were added."""
+        ids = self.get_file_ids(user)
+        files = {file.id: file for file in Hubfile.query.filter(Hubfile.id.in_(ids)).all()} if ids else {}
+        return [files[file_id] for file_id in ids if file_id in files]
+
+    def count(self, user) -> int:
+        return len(self.get_file_ids(user))
+
+    def add(self, user, file_ids: list[int]) -> dict:
+        """Add files of published datasets. The result has ``status``, ``code`` and ``message``."""
+        ids = self.get_file_ids(user)
+        files = Hubfile.query.filter(Hubfile.id.in_(file_ids)).all() if file_ids else []
+        if not files or len(files) != len(set(file_ids)):
+            return {"status": "error", "code": 400, "message": "Choose files that exist."}
+        if any(not DataSetService.is_published(file.data_set) for file in files):
+            return {"status": "error", "code": 400, "message": "Only files of published datasets can be selected."}
+
+        types = {file.data_set.dataset_type for file in files + self.get_files(user)}
+        if len(types) > 1:
+            return {
+                "status": "error",
+                "code": 400,
+                "message": "A dataset holds files of one type only. Build it or empty your selection first.",
+            }
+
+        new = [file.id for file in files if file.id not in ids]
+        self._save(user, ids + new)
+        return {"status": "ok", "code": 200, "message": f"{len(new)} file(s) added to your selection."}
+
+    def remove(self, user, file_id: int) -> None:
+        self._save(user, [selected for selected in self.get_file_ids(user) if selected != file_id])
+
+    def clear(self, user) -> None:
+        session.pop(self.SESSION_KEY, None)
+
+    def _save(self, user, file_ids: list[int]) -> None:
+        session[self.SESSION_KEY] = {"user_id": user.id, "file_ids": file_ids}
 
 
 class SizeService:

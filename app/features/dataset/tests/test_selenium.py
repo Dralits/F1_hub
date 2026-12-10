@@ -8,10 +8,14 @@ seeded development database rather than the test database. Run with::
 
 The tests only read: they log in as the seeded users, browse their dataset
 lists and open dataset pages by DOI. Nothing is uploaded or deleted, because
-the development database is shared and never reset between runs.
+the development database is shared and never reset between runs. Picking files
+for a dataset of one's own only changes the session, and is undone.
 """
 
+import re
+
 import pytest
+import requests
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import Select, WebDriverWait
@@ -177,6 +181,62 @@ def test_dataset_page_links_back_to_explore_and_to_the_full_download():
 
         download = driver.find_element(By.CSS_SELECTOR, 'a.btn[href^="/dataset/download/"]')
         assert "Download all" in download.text
+    finally:
+        close_driver(driver)
+
+
+def log_in_through_a_cookie(driver, host, email):
+    """Log in with an HTTP request and hand its session cookie to the browser.
+
+    Submitting the login form with the seeded password makes Chrome warn that
+    the password was found in a data breach. That warning is browser UI, not
+    page content: while it is open the page gets no real clicks or keys, only
+    scripts. Skipping the form keeps the clicks below real.
+    """
+    http = requests.Session()
+    form = http.get(f"{host}/login").text
+    token = re.search(r'name="csrf_token"[^>]*value="([^"]+)"', form)
+    data = {"email": email, "password": PASSWORD}
+    if token:
+        data["csrf_token"] = token.group(1)
+    assert http.post(f"{host}/login", data=data, allow_redirects=False).status_code == 302
+
+    driver.get(f"{host}/")
+    for cookie in http.cookies:
+        driver.add_cookie({"name": cookie.name, "value": cookie.value, "path": "/"})
+
+
+def test_files_picked_on_a_dataset_page_are_listed_in_the_selection():
+    """Only the session changes: the selection is emptied at the end and nothing is built."""
+    driver = initialize_driver()
+    try:
+        host = get_host_for_selenium_testing()
+        log_in_through_a_cookie(driver, host, "user2@example.com")
+        driver.get(f"{host}/doi/{SAMPLE_DOI}/")
+
+        checkbox = WebDriverWait(driver, 15).until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, '#select_files input[name="file_ids"]'))
+        )
+        # The theme scrolls smoothly, so a click right after a default
+        # scrollIntoView lands where the element was: scroll instantly.
+        driver.execute_script("arguments[0].scrollIntoView({block: 'center', behavior: 'instant'});", checkbox)
+        checkbox.click()
+        assert checkbox.is_selected()
+        button = driver.find_element(By.ID, "add_to_selection")
+        driver.execute_script("arguments[0].scrollIntoView({block: 'center', behavior: 'instant'});", button)
+        button.click()
+
+        flash = WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.ID, "flash_message")))
+        assert "added to your selection" in flash.text
+
+        driver.get(f"{host}/dataset/selection")
+        table = WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.ID, "selected_files")))
+        assert SAMPLE_TITLE in table.text
+        assert driver.find_element(By.ID, "selection_count").text.strip() == "1"
+        assert driver.find_element(By.ID, "build_dataset_form").is_displayed()
+
+        driver.find_element(By.ID, "clear_selection").click()
+        WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.ID, "empty_selection")))
     finally:
         close_driver(driver)
 

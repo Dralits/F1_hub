@@ -1,0 +1,132 @@
+{% extends "base_template.html" %}
+
+{% block title %}My selection{% endblock %}
+
+{% block content %}
+
+    <h1 class="h2 mb-3"><b>My</b> selection</h1>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="alert alert-{{ category }}" role="alert" id="flash_message">
+                <div class="alert-message">{{ message }}</div>
+            </div>
+        {% endfor %}
+    {% endwith %}
+
+    {% if error %}
+        <div class="alert alert-danger" role="alert" id="selection_error">
+            <div class="alert-message">{{ error }}</div>
+        </div>
+    {% endif %}
+
+    {% if not files %}
+        <div class="card">
+            <div class="card-body" id="empty_selection">
+                Your selection is empty. Open a published dataset, tick its files and add them to your selection
+                to build a dataset of your own from files of several datasets.
+            </div>
+        </div>
+    {% else %}
+        <div class="row">
+
+            <div class="col-xl-6 col-lg-12">
+                <div class="card">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h3 class="mb-0">{{ files[0].data_set.get_dataset_type_label() }} files</h3>
+                            <form method="POST" action="{{ url_for('dataset.clear_selection') }}">
+                                <button type="submit" class="btn btn-outline-secondary btn-sm" id="clear_selection">
+                                    Empty selection
+                                </button>
+                            </form>
+                        </div>
+                        <table class="table table-sm" id="selected_files">
+                            <thead>
+                                <tr>
+                                    <th>File</th>
+                                    <th>From dataset</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for file in files %}
+                                    <tr>
+                                        <td>{{ file.name }}</td>
+                                        <td>
+                                            <a href="{{ url_for('dataset.subdomain_index', doi=file.data_set.ds_meta_data.dataset_doi) }}">
+                                                {{ file.data_set.ds_meta_data.title }}
+                                            </a>
+                                        </td>
+                                        <td class="text-end">
+                                            <form method="POST"
+                                                  action="{{ url_for('dataset.remove_from_selection', file_id=file.id) }}">
+                                                <button type="submit" class="btn btn-outline-danger btn-sm">Remove</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-xl-6 col-lg-12">
+                <form method="POST" action="{{ url_for('dataset.selection') }}" id="build_dataset_form">
+                    {{ form.hidden_tag() }}
+                    <h1 class="h3 mb-3">New dataset</h1>
+
+                    <div class="row" style="padding-left: 2rem">
+                        <div class="col-12 mb-3">
+                            {{ form.title.label(class="form-label") }} *
+                            {{ form.title(class="form-control") }}
+                            {% for error in form.title.errors %}
+                                <span style="color: red;">{{ error }}</span>
+                            {% endfor %}
+                        </div>
+
+                        <div class="col-12 mb-3">
+                            {{ form.desc.label(class="form-label") }} *
+                            {{ form.desc(rows=4, class="form-control") }}
+                            {% for error in form.desc.errors %}
+                                <span style="color: red;">{{ error }}</span>
+                            {% endfor %}
+                        </div>
+
+                        <div class="col-lg-6 col-12 mb-3">
+                            {{ form.publication_type.label(class="form-label") }}
+                            {{ form.publication_type(class="form-control") }}
+                        </div>
+
+                        <div class="col-lg-6 col-12 mb-3">
+                            {{ form.publication_doi.label(class="form-label") }}
+                            {{ form.publication_doi(class="form-control") }}
+                            {% for error in form.publication_doi.errors %}
+                                <span style="color: red;">{{ error }}</span>
+                            {% endfor %}
+                        </div>
+
+                        <div class="col-12 mb-3">
+                            {{ form.tags.label(class="form-label") }}
+                            {{ form.tags(class="form-control") }}
+                        </div>
+
+                        <div class="col-12">
+                            <p class="text-secondary">
+                                The dataset is published on Zenodo with you as its author, and its page shows
+                                the dataset and DOI each file was taken from.
+                            </p>
+                            <button type="submit" class="btn btn-primary" id="build_dataset">
+                                <i data-feather="package" class="center-button-icon"></i>
+                                Create dataset
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+        </div>
+    {% endif %}
+
+{% endblock %}

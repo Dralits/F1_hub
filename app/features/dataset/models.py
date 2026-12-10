@@ -123,6 +123,10 @@ class BaseDataset(db.Model):
     def files(self):
         return list(self.hubfiles)
 
+    def get_provenance(self) -> list:
+        """The provenance of the files taken from other datasets, when it was built from them."""
+        return [file.provenance for file in self.files() if file.provenance is not None]
+
     def delete(self):
         db.session.delete(self)
         db.session.commit()
@@ -258,6 +262,34 @@ class UVLDataset(BaseDataset):
 
 # Backward-compatible alias for existing imports and tests
 DataSet = UVLDataset
+
+
+class FileProvenance(db.Model):
+    """Where a file of a dataset built from files of other datasets was taken from.
+
+    The title and DOI of the source dataset are copied, so the record still
+    holds when the source gets a new version or is deleted.
+    """
+
+    __tablename__ = "file_provenance"
+
+    id = db.Column(db.Integer, primary_key=True)
+    file_id = db.Column(db.Integer, db.ForeignKey("file.id", ondelete="CASCADE"), nullable=False, unique=True)
+    source_file_id = db.Column(db.Integer, db.ForeignKey("file.id", ondelete="SET NULL"))
+    source_file_name = db.Column(db.String(120), nullable=False)
+    source_dataset_id = db.Column(db.Integer, db.ForeignKey("data_set.id", ondelete="SET NULL"))
+    source_dataset_title = db.Column(db.String(120), nullable=False)
+    source_dataset_doi = db.Column(db.String(120), nullable=False)
+
+    file = db.relationship(
+        "Hubfile",
+        foreign_keys=[file_id],
+        # The database drops the provenance with its file (ondelete CASCADE).
+        backref=db.backref("provenance", uselist=False, cascade="all, delete-orphan", passive_deletes=True),
+    )
+
+    def __repr__(self):
+        return f"FileProvenance<file={self.file_id}, source={self.source_file_id}>"
 
 
 class DSDownloadRecord(db.Model):
