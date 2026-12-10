@@ -1,0 +1,27 @@
+{# Adds files of a published dataset to the cart, to download them together or build a dataset from them. #}
+<div class="card" id="cart_files_form">
+  <div class="card-body">
+    <h3>Add to cart</h3>
+    <p class="text-secondary">
+      Tick files to add them to <a href="{{ url_for('dataset.cart') }}">your cart</a>
+      ({{ get_cart_count() }}), and download them with files of other datasets or build a dataset of your own.
+    </p>
+    <form method="POST" action="{{ url_for('dataset.add_to_cart') }}">
+      <input type="hidden" name="next" value="{{ request.path }}" />
+      <ul class="list-unstyled mb-3">
+        {% for file in dataset.files() %}
+        <li class="form-check">
+          <input class="form-check-input" type="checkbox" name="file_ids"
+                 value="{{ file.id }}" id="cart_file_{{ file.id }}" />
+          <label class="form-check-label" for="cart_file_{{ file.id }}">{{ file.name }}</label>
+        </li>
+        {% endfor %}
+      </ul>
+      <button type="submit" class="btn btn-outline-primary btn-sm" id="add_to_cart"
+              style="border-radius: 5px">
+        <i data-feather="shopping-cart" class="center-button-icon"></i>
+        Add to cart
+      </button>
+    </form>
+  </div>
+</div>

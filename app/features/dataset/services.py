@@ -10,9 +10,11 @@ from flask import request, session
 from splent_framework.services.BaseService import BaseService
 from werkzeug.utils import secure_filename
 
+from app import db
 from app.features.auth.services import AuthenticationService
 from app.features.dataset.models import (
     BaseDataset,
+    CartItem,
     DOIMapping,
     DSMetaData,
     DSViewRecord,
@@ -275,12 +277,14 @@ class DataSetService(BaseService):
         for the user.
         """
         if not files:
-            raise ValueError("Your selection is empty.")
+            raise ValueError("Your cart is empty.")
         if any(not self.is_published(file.data_set) for file in files):
-            raise ValueError("Some selected files no longer belong to a published dataset.")
+            raise ValueError("Some files of your cart no longer belong to a published dataset.")
         types = {file.data_set.dataset_type for file in files}
         if len(types) != 1:
-            raise ValueError("All the files of a dataset must be of the same type.")
+            raise ValueError(
+                "A dataset holds files of one type only: keep the files of one type in your cart to create it."
+            )
         dataset = BaseDataset.__mapper__.polymorphic_map[types.pop()].class_(user_id=current_user.id)
 
         temp_folder = current_user.temp_folder()
@@ -511,23 +515,26 @@ class DataSetService(BaseService):
             shutil.move(file["path"], os.path.join(folder, file["name"]))
 
     def build_download_archive(self, dataset: BaseDataset) -> tuple[str, str]:
-        """Zip the dataset's uploaded files and return ``(zip_path, filename)``."""
-        import tempfile
+        """Zip the dataset's uploaded files and return ``(tmp_dir, zip_name)``."""
+        source_dir = self.dataset_folder(dataset)
+        zip_name = f"dataset_{dataset.id}.zip"
+        entries = []
+        for subdir, _dirs, files in os.walk(source_dir):
+            for filename in files:
+                full_path = os.path.join(subdir, filename)
+                relative_path = os.path.relpath(full_path, source_dir)
+                entries.append((os.path.join(zip_name[:-4], relative_path), full_path))
+        return self.write_archive(zip_name, entries)
+
+    @staticmethod
+    def write_archive(zip_name: str, entries: list[tuple[str, str]]) -> tuple[str, str]:
+        """Write the ``(arcname, path)`` entries to ``zip_name`` in a new temp dir; returns ``(tmp_dir, zip_name)``."""
         from zipfile import ZipFile
 
-        working_dir = os.getenv("WORKING_DIR", "")
-        source_dir = os.path.join(working_dir, "uploads", f"user_{dataset.user_id}", f"dataset_{dataset.id}")
         tmp_dir = tempfile.mkdtemp()
-        zip_name = f"dataset_{dataset.id}.zip"
-        zip_path = os.path.join(tmp_dir, zip_name)
-
-        with ZipFile(zip_path, "w") as zipf:
-            for subdir, _dirs, files in os.walk(source_dir):
-                for filename in files:
-                    full_path = os.path.join(subdir, filename)
-                    relative_path = os.path.relpath(full_path, source_dir)
-                    zipf.write(full_path, arcname=os.path.join(zip_name[:-4], relative_path))
-
+        with ZipFile(os.path.join(tmp_dir, zip_name), "w") as zipf:
+            for arcname, path in entries:
+                zipf.write(path, arcname=arcname)
         return tmp_dir, zip_name
 
     def get_uvlhub_doi(self, dataset: BaseDataset) -> str:
@@ -605,59 +612,91 @@ class DOIMappingService(BaseService):
             return None
 
 
-class DatasetSelectionService:
-    """The files a user picks from published datasets to build a dataset of their own.
+class CartService:
+    """The cart: files of published datasets, picked anywhere on the hub, to download together or to
+    build a dataset of one's own from.
 
-    The selection lives in the session, tied to the user who made it, and only
-    holds files of one type of dataset.
+    An anonymous visitor's cart lives in the session. A logged-in user's cart is
+    stored, so it is kept between sessions, and the anonymous cart joins it on
+    login. Files of any type may be mixed; building a dataset checks the type.
     """
 
-    SESSION_KEY = "dataset_selection"
+    SESSION_KEY = "cart"
 
     def get_file_ids(self, user) -> list[int]:
-        selection = session.get(self.SESSION_KEY) or {}
-        if selection.get("user_id") != user.id:
-            return []
-        return list(selection.get("file_ids", []))
+        if user.is_authenticated:
+            items = CartItem.query.filter_by(user_id=user.id).order_by(CartItem.id).all()
+            return [item.file_id for item in items]
+        return list(session.get(self.SESSION_KEY, []))
 
     def get_files(self, user) -> list[Hubfile]:
-        """The selected files that still exist, in the order they were added."""
+        """The files in the cart that still exist, in the order they were added."""
         ids = self.get_file_ids(user)
         files = {file.id: file for file in Hubfile.query.filter(Hubfile.id.in_(ids)).all()} if ids else {}
         return [files[file_id] for file_id in ids if file_id in files]
 
     def count(self, user) -> int:
-        return len(self.get_file_ids(user))
+        return len(self.get_files(user))
 
     def add(self, user, file_ids: list[int]) -> dict:
-        """Add files of published datasets. The result has ``status``, ``code`` and ``message``."""
-        ids = self.get_file_ids(user)
+        """Add files of published datasets. The result has ``status``, ``code``, ``message`` and ``count``."""
         files = Hubfile.query.filter(Hubfile.id.in_(file_ids)).all() if file_ids else []
         if not files or len(files) != len(set(file_ids)):
-            return {"status": "error", "code": 400, "message": "Choose files that exist."}
+            return self._result(user, "error", 400, "Choose files that exist.")
         if any(not DataSetService.is_published(file.data_set) for file in files):
-            return {"status": "error", "code": 400, "message": "Only files of published datasets can be selected."}
+            return self._result(user, "error", 400, "Only files of published datasets can be added to the cart.")
 
-        types = {file.data_set.dataset_type for file in files + self.get_files(user)}
-        if len(types) > 1:
-            return {
-                "status": "error",
-                "code": 400,
-                "message": "A dataset holds files of one type only. Build it or empty your selection first.",
-            }
-
+        ids = self.get_file_ids(user)
         new = [file.id for file in files if file.id not in ids]
-        self._save(user, ids + new)
-        return {"status": "ok", "code": 200, "message": f"{len(new)} file(s) added to your selection."}
+        self._store(user, new)
+        return self._result(user, "ok", 200, f"{len(new)} file(s) added to your cart.")
+
+    def add_dataset(self, user, dataset: BaseDataset) -> dict:
+        """Add every file of a published dataset."""
+        return self.add(user, [file.id for file in dataset.files()])
 
     def remove(self, user, file_id: int) -> None:
-        self._save(user, [selected for selected in self.get_file_ids(user) if selected != file_id])
+        if user.is_authenticated:
+            CartItem.query.filter_by(user_id=user.id, file_id=file_id).delete()
+            db.session.commit()
+        else:
+            session[self.SESSION_KEY] = [selected for selected in self.get_file_ids(user) if selected != file_id]
 
     def clear(self, user) -> None:
-        session.pop(self.SESSION_KEY, None)
+        if user.is_authenticated:
+            CartItem.query.filter_by(user_id=user.id).delete()
+            db.session.commit()
+        else:
+            session.pop(self.SESSION_KEY, None)
 
-    def _save(self, user, file_ids: list[int]) -> None:
-        session[self.SESSION_KEY] = {"user_id": user.id, "file_ids": file_ids}
+    def merge_session_cart(self, user) -> None:
+        """Move the anonymous cart of this session into the stored cart of ``user``, who just logged in."""
+        anonymous = session.pop(self.SESSION_KEY, [])
+        if not anonymous:
+            return
+        stored = set(self.get_file_ids(user))
+        existing = {file.id for file in Hubfile.query.filter(Hubfile.id.in_(anonymous)).all()}
+        self._store(user, [file_id for file_id in anonymous if file_id in existing and file_id not in stored])
+
+    def _store(self, user, new_ids: list[int]) -> None:
+        if user.is_authenticated:
+            for file_id in new_ids:
+                db.session.add(CartItem(user_id=user.id, file_id=file_id))
+            db.session.commit()
+        else:
+            session[self.SESSION_KEY] = self.get_file_ids(user) + new_ids
+
+    def _result(self, user, status: str, code: int, message: str) -> dict:
+        return {"status": status, "code": code, "message": message, "count": self.count(user)}
+
+    def build_archive(self, files: list[Hubfile]) -> tuple[str, str]:
+        """Zip ``files`` with one folder per source dataset and return ``(tmp_dir, zip_name)``."""
+        entries = []
+        for file in files:
+            dataset = file.data_set
+            folder = f"{secure_filename(dataset.ds_meta_data.title) or 'dataset'}_{dataset.id}"
+            entries.append((os.path.join(folder, file.name), file.get_path()))
+        return DataSetService.write_archive("cart.zip", entries)
 
 
 class SizeService:

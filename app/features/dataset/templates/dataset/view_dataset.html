@@ -173,9 +173,9 @@ category, message in messages %}
     </div>
 
     {% if dataset.get_provenance() %} {% include "dataset/_provenance.html" %} {%
-    endif %} {% if current_user.is_authenticated and dataset.ds_meta_data.dataset_doi
-    and dataset.ds_meta_data.deposition_id %} {% include
-    "dataset/_select_files.html" %} {% endif %}
+    endif %} {% if dataset.ds_meta_data.dataset_doi and
+    dataset.ds_meta_data.deposition_id %} {% include "dataset/_cart_files.html" %}
+    {% endif %}
 
     <div class="card">
       <div class="card-body">
