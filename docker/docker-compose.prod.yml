@@ -5,6 +5,8 @@ services:
     image: <your_dockerhub_name>/uvlhub:latest
     env_file:
       - ../.env
+    environment:
+      - ELASTICSEARCH_URL=http://elasticsearch:9200
     # Not published to the host: nginx is the only thing that talks to the app,
     # and it does so over the compose network. Publishing 5000 would let anyone
     # reach the application bypassing the proxy -- and, in the SSL stack, would
@@ -37,6 +39,17 @@ services:
     # published to the host, which would expose the database to the network.
     volumes:
       - db_data:/var/lib/mysql
+
+  # Search engine of the explorer (doc/elasticsearch.md). About 1 GB of RAM.
+  # Without security, so it is not published to the host either.
+  elasticsearch:
+    container_name: elasticsearch_container
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.3.0
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    restart: always
 
   nginx:
     container_name: nginx_web_server_container

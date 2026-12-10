@@ -65,5 +65,8 @@ else
     flask db upgrade
 fi
 
+# Build the search index in the background, once Elasticsearch has started
+rosemary search:reindex --wait 180 &
+
 # Start the Flask application with specified host and port, enabling reload and debug mode
 exec flask run --host=0.0.0.0 --port=5000 --reload --debug

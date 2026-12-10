@@ -10,6 +10,8 @@ services:
     container_name: web_app_container
     env_file:
       - ../.env
+    environment:
+      - ELASTICSEARCH_URL=http://elasticsearch:9200
     expose:
       - "5000"
     depends_on:
@@ -42,6 +44,17 @@ services:
       - "3306:3306"
     volumes:
       - db_data:/var/lib/mysql
+    networks:
+      - uvlhub_network
+
+  # Search engine of the explorer (doc/elasticsearch.md). About 1 GB of RAM.
+  elasticsearch:
+    container_name: elasticsearch_container
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.3.0
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
     networks:
       - uvlhub_network
 
