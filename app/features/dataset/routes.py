@@ -15,8 +15,9 @@ from flask import (
 from flask_login import current_user, login_required
 
 from app.features.dataset import dataset_bp
-from app.features.dataset.forms import DataSetEditForm, DataSetForm
+from app.features.dataset.forms import DataSetBuildForm, DataSetEditForm, DataSetForm
 from app.features.dataset.services import (
+    DatasetSelectionService,
     DataSetService,
     DOIMappingService,
     DSDownloadRecordService,
@@ -33,6 +34,7 @@ uvl_dataset_service = UVLDatasetService()
 dsmetadata_service = DSMetaDataService()
 doi_mapping_service = DOIMappingService()
 ds_view_record_service = DSViewRecordService()
+selection_service = DatasetSelectionService()
 
 
 @dataset_bp.route("/dataset/upload", methods=["GET"])
@@ -83,6 +85,57 @@ def edit_dataset(dataset_id):
             status = 400
 
     return render_template("dataset/edit_dataset.html", form=form, dataset=dataset, error=error), status
+
+
+@dataset_bp.route("/dataset/selection", methods=["GET", "POST"])
+@login_required
+def selection():
+    """The files selected from published datasets, and the form that builds a dataset from them."""
+    files = selection_service.get_files(current_user)
+    form = DataSetBuildForm()
+    error, status = None, 200
+    if request.method == "POST":
+        if form.validate_on_submit():
+            result = dataset_service.build_from_files(form, current_user, files)
+            if result["status"] != "error":
+                selection_service.clear(current_user)
+                doi = result["dataset"].ds_meta_data.dataset_doi
+                if result["status"] == "ok" and doi:
+                    flash("Your dataset has been created and published.", "success")
+                    return redirect(url_for("dataset.subdomain_index", doi=doi))
+                flash("Your dataset has been created, but it could not be published on Zenodo.", "warning")
+                return redirect(url_for("dataset.list_dataset"))
+            error, status = result["message"], result["code"]
+        else:
+            status = 400
+
+    return render_template("dataset/selection.html", form=form, files=files, error=error), status
+
+
+@dataset_bp.route("/dataset/selection/add", methods=["POST"])
+@login_required
+def add_to_selection():
+    result = selection_service.add(current_user, request.form.getlist("file_ids", type=int))
+    flash(result["message"], "success" if result["status"] == "ok" else "danger")
+    # Back to the dataset page the files were picked on; only a path of this site.
+    back = request.form.get("next", "")
+    if not back.startswith("/") or back.startswith("//"):
+        back = url_for("dataset.selection")
+    return redirect(back)
+
+
+@dataset_bp.route("/dataset/selection/remove/<int:file_id>", methods=["POST"])
+@login_required
+def remove_from_selection(file_id):
+    selection_service.remove(current_user, file_id)
+    return redirect(url_for("dataset.selection"))
+
+
+@dataset_bp.route("/dataset/selection/clear", methods=["POST"])
+@login_required
+def clear_selection():
+    selection_service.clear(current_user)
+    return redirect(url_for("dataset.selection"))
 
 
 @dataset_bp.route("/dataset/list", methods=["GET", "POST"])

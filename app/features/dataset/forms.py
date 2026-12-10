@@ -160,3 +160,25 @@ class DataSetEditForm(BaseDatasetForm):
     def get_new_files(self):
         # A file input left empty still sends one part, with no filename.
         return [upload for upload in (self.new_files.data or []) if upload and upload.filename]
+
+
+class DataSetBuildForm(BaseDatasetForm):
+    """The metadata of a dataset built from the files the user selected in published datasets.
+
+    As in an edit, the dataset DOI is Zenodo's to give, and the only author is
+    the user who builds it.
+    """
+
+    dataset_doi = None
+    authors = None
+
+    submit = SubmitField("Create dataset")
+
+    def get_dsmetadata(self):
+        return {
+            "title": self.title.data,
+            "description": self.desc.data,
+            "publication_type": PublicationType[self.convert_publication_type(self.publication_type.data)],
+            "publication_doi": self.publication_doi.data or None,
+            "tags": self.tags.data or None,
+        }
