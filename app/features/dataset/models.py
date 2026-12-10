@@ -1,3 +1,4 @@
+import os
 from datetime import datetime, timezone
 from enum import Enum
 
@@ -103,6 +104,10 @@ class BaseDataset(db.Model):
     def refresh_from_files(self, files: list[tuple[str, str]]) -> None:
         """Recompute what the dataset derives from its ``(name, path)`` files."""
 
+    def link_new_file(self, name: str) -> dict:
+        """Extra columns of the Hubfile of a file added in an edit. Rows only; nothing is committed."""
+        return {}
+
     # Hooks of the explorer, which each type of dataset may override.
 
     @classmethod
@@ -134,12 +139,10 @@ class BaseDataset(db.Model):
         return None
 
     def get_files_count(self):
-        files = self.files() if hasattr(self, "files") else [file for fm in self.feature_models for file in fm.files]
-        return len(files)
+        return len(self.files())
 
     def get_file_total_size(self):
-        files = self.files() if hasattr(self, "files") else [file for fm in self.feature_models for file in fm.files]
-        return sum(file.size for file in files)
+        return sum(file.size for file in self.files())
 
     def get_file_total_size_for_human(self):
         from app.features.dataset.services import SizeService
@@ -201,6 +204,20 @@ class UVLDataset(BaseDataset):
 
     def get_file_extension(self) -> str:
         return ".uvl"
+
+    def link_new_file(self, name: str) -> dict:
+        # Every UVL file belongs to a feature model.
+        from app.features.featuremodel.models import FeatureModel, FMMetaData
+
+        fm_meta_data = FMMetaData(
+            uvl_filename=name, title=os.path.splitext(name)[0], description="", publication_type=PublicationType.NONE
+        )
+        db.session.add(fm_meta_data)
+        db.session.flush()
+        feature_model = FeatureModel(data_set_id=self.id, fm_meta_data_id=fm_meta_data.id)
+        db.session.add(feature_model)
+        db.session.flush()
+        return {"feature_model_id": feature_model.id}
 
     @classmethod
     def search_conditions(cls, word: str) -> list:

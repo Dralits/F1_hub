@@ -16,7 +16,6 @@ from app.features.dataset.models import (
     DOIMapping,
     DSMetaData,
     DSViewRecord,
-    PublicationType,
     UVLDataset,
 )
 from app.features.dataset.repositories import (
@@ -388,26 +387,13 @@ class DataSetService(BaseService):
                 session.delete(feature_model)
 
         for file in added:
-            feature_model_id = None
-            if isinstance(dataset, UVLDataset):
-                fm_meta_data = self.fmmetadata_repository.create(
-                    commit=False,
-                    uvl_filename=file["name"],
-                    title=os.path.splitext(file["name"])[0],
-                    description="",
-                    publication_type=PublicationType.NONE,
-                )
-                feature_model = self.feature_model_repository.create(
-                    commit=False, data_set_id=dataset.id, fm_meta_data_id=fm_meta_data.id
-                )
-                feature_model_id = feature_model.id
             hubfile = self.hubfilerepository.create(
                 commit=False,
                 name=file["name"],
                 checksum=file["checksum"],
                 size=file["size"],
                 data_set_id=dataset.id,
-                feature_model_id=feature_model_id,
+                **dataset.link_new_file(file["name"]),
             )
             dataset.hubfiles.append(hubfile)
 
