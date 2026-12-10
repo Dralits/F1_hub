@@ -65,6 +65,16 @@ chico sundermann">
                 </li>
                 {% endfor %}
 
+                {% if get_cart_count is defined %}
+                <li class="sidebar-item {{ 'active' if request.endpoint == 'dataset.cart' else '' }}">
+                    <a class="sidebar-link" href="{{ url_for('dataset.cart') }}" id="cart_link">
+                        <i class="align-middle" data-feather="shopping-cart"></i> <span
+                            class="align-middle">My cart</span>
+                        <span class="badge bg-secondary ms-1" id="cart_count">{{ get_cart_count() }}</span>
+                    </a>
+                </li>
+                {% endif %}
+
                 {% if current_user.is_anonymous %}
 
                     <li class="sidebar-header">
@@ -107,16 +117,6 @@ chico sundermann">
                                 class="align-middle">My datasets</span>
                         </a>
                     </li>
-
-                    {% if get_selection_count is defined %}
-                    <li class="sidebar-item {{ 'active' if request.endpoint == 'dataset.selection' else '' }}">
-                        <a class="sidebar-link" href="{{ url_for('dataset.selection') }}" id="selection_link">
-                            <i class="align-middle" data-feather="shopping-bag"></i> <span
-                                class="align-middle">My selection</span>
-                            <span class="badge bg-secondary ms-1" id="selection_count">{{ get_selection_count() }}</span>
-                        </a>
-                    </li>
-                    {% endif %}
 
                     <li class="sidebar-header">
                         Options

@@ -1,10 +1,10 @@
 {% extends "base_template.html" %}
 
-{% block title %}My selection{% endblock %}
+{% block title %}My cart{% endblock %}
 
 {% block content %}
 
-    <h1 class="h2 mb-3"><b>My</b> selection</h1>
+    <h1 class="h2 mb-3"><b>My</b> cart</h1>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% for category, message in messages %}
@@ -15,16 +15,17 @@
     {% endwith %}
 
     {% if error %}
-        <div class="alert alert-danger" role="alert" id="selection_error">
+        <div class="alert alert-danger" role="alert" id="cart_error">
             <div class="alert-message">{{ error }}</div>
         </div>
     {% endif %}
 
     {% if not files %}
         <div class="card">
-            <div class="card-body" id="empty_selection">
-                Your selection is empty. Open a published dataset, tick its files and add them to your selection
-                to build a dataset of your own from files of several datasets.
+            <div class="card-body" id="empty_cart">
+                Your cart is empty. Add files from the page of a published dataset, or whole datasets from
+                <a href="{{ url_for('explore.index') }}">Explore</a>, to download them together or to build a
+                dataset of your own from them.
             </div>
         </div>
     {% else %}
@@ -34,17 +35,25 @@
                 <div class="card">
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-center mb-3">
-                            <h3 class="mb-0">{{ files[0].data_set.get_dataset_type_label() }} files</h3>
-                            <form method="POST" action="{{ url_for('dataset.clear_selection') }}">
-                                <button type="submit" class="btn btn-outline-secondary btn-sm" id="clear_selection">
-                                    Empty selection
-                                </button>
-                            </form>
+                            <h3 class="mb-0">{{ files | length }} file(s)</h3>
+                            <div class="d-flex gap-2">
+                                <a href="{{ url_for('dataset.download_cart') }}" class="btn btn-primary btn-sm"
+                                   id="download_cart">
+                                    <i data-feather="download" class="center-button-icon"></i>
+                                    Download models
+                                </a>
+                                <form method="POST" action="{{ url_for('dataset.clear_cart') }}">
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm" id="clear_cart">
+                                        Empty cart
+                                    </button>
+                                </form>
+                            </div>
                         </div>
-                        <table class="table table-sm" id="selected_files">
+                        <table class="table table-sm" id="cart_files">
                             <thead>
                                 <tr>
                                     <th>File</th>
+                                    <th>Type</th>
                                     <th>From dataset</th>
                                     <th></th>
                                 </tr>
@@ -53,6 +62,7 @@
                                 {% for file in files %}
                                     <tr>
                                         <td>{{ file.name }}</td>
+                                        <td><span class="badge bg-primary">{{ file.data_set.get_dataset_type_label() }}</span></td>
                                         <td>
                                             <a href="{{ url_for('dataset.subdomain_index', doi=file.data_set.ds_meta_data.dataset_doi) }}">
                                                 {{ file.data_set.ds_meta_data.title }}
@@ -60,7 +70,7 @@
                                         </td>
                                         <td class="text-end">
                                             <form method="POST"
-                                                  action="{{ url_for('dataset.remove_from_selection', file_id=file.id) }}">
+                                                  action="{{ url_for('dataset.remove_from_cart', file_id=file.id) }}">
                                                 <button type="submit" class="btn btn-outline-danger btn-sm">Remove</button>
                                             </form>
                                         </td>
@@ -68,14 +78,18 @@
                                 {% endfor %}
                             </tbody>
                         </table>
+                        <p class="text-secondary mb-0">
+                            The download is a ZIP with a folder per dataset the files come from.
+                        </p>
                     </div>
                 </div>
             </div>
 
             <div class="col-xl-6 col-lg-12">
-                <form method="POST" action="{{ url_for('dataset.selection') }}" id="build_dataset_form">
+                {% if current_user.is_authenticated %}
+                <form method="POST" action="{{ url_for('dataset.build_dataset_from_cart') }}" id="build_dataset_form">
                     {{ form.hidden_tag() }}
-                    <h1 class="h3 mb-3">New dataset</h1>
+                    <h1 class="h3 mb-3">Create a dataset from your cart</h1>
 
                     <div class="row" style="padding-left: 2rem">
                         <div class="col-12 mb-3">
@@ -114,8 +128,8 @@
 
                         <div class="col-12">
                             <p class="text-secondary">
-                                The dataset is published on Zenodo with you as its author, and its page shows
-                                the dataset and DOI each file was taken from.
+                                A dataset holds files of one type only. It is published on Zenodo with you as its
+                                author, and its page shows the dataset and DOI each file was taken from.
                             </p>
                             <button type="submit" class="btn btn-primary" id="build_dataset">
                                 <i data-feather="package" class="center-button-icon"></i>
@@ -124,6 +138,14 @@
                         </div>
                     </div>
                 </form>
+                {% else %}
+                <div class="card">
+                    <div class="card-body" id="login_to_build">
+                        <a href="{{ url_for('auth.login', next=request.path) }}">Log in</a> to create a dataset of your
+                        own from your cart. Your cart is kept when you log in.
+                    </div>
+                </div>
+                {% endif %}
             </div>
 
         </div>

@@ -292,6 +292,21 @@ class FileProvenance(db.Model):
         return f"FileProvenance<file={self.file_id}, source={self.source_file_id}>"
 
 
+class CartItem(db.Model):
+    """A file in the cart of a logged-in user, kept between sessions."""
+
+    __tablename__ = "cart_item"
+    __table_args__ = (db.UniqueConstraint("user_id", "file_id"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False)
+    file_id = db.Column(db.Integer, db.ForeignKey("file.id", ondelete="CASCADE"), nullable=False)
+    added_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+    def __repr__(self):
+        return f"CartItem<user={self.user_id}, file={self.file_id}>"
+
+
 class DSDownloadRecord(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)

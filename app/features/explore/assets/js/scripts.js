@@ -133,6 +133,10 @@ function send_query() {
                                             <a href="/dataset/download/${dataset.id}" class="btn btn-outline-primary btn-sm" id="search" style="border-radius: 5px;">
                                                 Download (${dataset.total_size_in_human_format})
                                             </a>
+                                            <button type="button" class="btn btn-outline-primary btn-sm add-to-cart" style="border-radius: 5px;" onclick="add_dataset_to_cart(${dataset.id}, this)">
+                                                Add to cart
+                                            </button>
+                                            <span class="text-secondary ms-2 cart-message"></span>
                                         </div>
 
 
@@ -186,6 +190,28 @@ function formatDate(dateString) {
     const options = {day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: 'numeric'};
     const date = new Date(dateString);
     return date.toLocaleString('en-US', options);
+}
+
+// Adds every file of a result to the cart, and updates the cart count of the
+// sidebar with the one the server answers.
+function add_dataset_to_cart(datasetId, button) {
+    const message = button.parentElement.querySelector('.cart-message');
+    fetch('/dataset/cart/add', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({dataset_id: datasetId}),
+    })
+        .then(response => response.json())
+        .then(data => {
+            message.textContent = data.message;
+            const count = document.getElementById('cart_count');
+            if (count !== null && data.count !== undefined) {
+                count.textContent = data.count;
+            }
+        })
+        .catch(() => {
+            message.textContent = 'The dataset could not be added to your cart.';
+        });
 }
 
 function set_tag_as_query(tagName) {
