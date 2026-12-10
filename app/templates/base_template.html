@@ -129,6 +129,13 @@ chico sundermann">
                         </a>
                     </li>
 
+                    <li class="sidebar-item {{ 'active' if request.endpoint == 'auth.two_factor' else '' }}">
+                        <a class="sidebar-link" href="{{ url_for('auth.two_factor') }}">
+                            <i class="align-middle" data-feather="shield"></i> <span
+                                class="align-middle">Two-factor auth</span>
+                        </a>
+                    </li>
+
                     <li class="sidebar-item">
                         <a class="sidebar-link" href="{{ url_for('auth.logout') }}">
                             <i class="align-middle" data-feather="log-out"></i> <span

@@ -1,0 +1,32 @@
+{% extends "base_template.html" %}
+
+{% block title %}Recovery codes{% endblock %}
+
+{% block content %}
+
+<h1 class="h3 mb-3">Recovery codes</h1>
+
+<div class="row">
+    <div class="col-12 col-md-8 col-lg-6">
+        {% if just_enabled %}
+        <div class="alert alert-success" role="alert">
+            <div class="alert-message">Two-factor authentication is now enabled.</div>
+        </div>
+        {% endif %}
+
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <p>Save these codes somewhere safe. Each one logs you in <b>once</b> if you lose
+                   your phone. They will not be shown again.</p>
+                <ul class="list-unstyled font-monospace fs-5" id="recovery_codes">
+                    {% for code in codes %}
+                    <li>{{ code }}</li>
+                    {% endfor %}
+                </ul>
+                <a class="btn btn-primary" href="{{ url_for('auth.two_factor') }}">Done</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
