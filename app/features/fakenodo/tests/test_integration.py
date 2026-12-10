@@ -239,11 +239,11 @@ def _dataset_stub(dataset_id=1, title="F1 dataset"):
     return SimpleNamespace(id=dataset_id, ds_meta_data=meta)
 
 
-def _feature_model(tmp_path, user, dataset, filename, content):
+def _file(tmp_path, user, dataset, filename, content):
     folder = tmp_path / f"user_{user.id}" / f"dataset_{dataset.id}"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / filename).write_bytes(content)
-    return SimpleNamespace(fm_meta_data=SimpleNamespace(uvl_filename=filename))
+    return SimpleNamespace(name=filename)
 
 
 @pytest.fixture
@@ -256,12 +256,12 @@ def test_dataset_upload_flow_works_against_fakenodo_without_a_token(zenodo_again
     """The calls DataSetService.upload_dataset makes, in the same order."""
     zenodo = zenodo_against_fakenodo
     user, dataset = SimpleNamespace(id=1), _dataset_stub()
-    feature_model = _feature_model(uploads, user, dataset, "model.uvl", b"features\n    Root\n")
+    hubfile = _file(uploads, user, dataset, "model.uvl", b"features\n    Root\n")
 
     created = zenodo.create_new_deposition(dataset)
     assert created["conceptrecid"]  # what upload_dataset checks before going on
     deposition_id = created["id"]
-    zenodo.upload_file(dataset, deposition_id, feature_model, user=user)
+    zenodo.upload_file(dataset, deposition_id, hubfile, user=user)
     zenodo.publish_deposition(deposition_id)
     doi = zenodo.get_doi(deposition_id)
 
@@ -283,7 +283,7 @@ def test_zenodo_metadata_reaches_fakenodo(zenodo_against_fakenodo, fakenodo_clie
 def test_zenodo_metadata_edit_keeps_the_doi_and_new_files_get_a_new_doi(zenodo_against_fakenodo, uploads):
     zenodo = zenodo_against_fakenodo
     user, dataset = SimpleNamespace(id=1), _dataset_stub()
-    original = _feature_model(uploads, user, dataset, "model.uvl", b"features\n    Root\n")
+    original = _file(uploads, user, dataset, "model.uvl", b"features\n    Root\n")
     deposition_id = zenodo.create_new_deposition(dataset)["id"]
     zenodo.upload_file(dataset, deposition_id, original, user=user)
     first = zenodo.publish_deposition(deposition_id)
@@ -292,7 +292,7 @@ def test_zenodo_metadata_edit_keeps_the_doi_and_new_files_get_a_new_doi(zenodo_a
     assert edited["doi"] == first["doi"]
     assert edited["title"] == "Renamed"
 
-    changed = _feature_model(uploads, user, dataset, "model.uvl", b"features\n    Root\n    Leaf\n")
+    changed = _file(uploads, user, dataset, "model.uvl", b"features\n    Root\n    Leaf\n")
     second = zenodo.publish_new_version(dataset, deposition_id, [changed], user=user)
 
     assert second["doi"] != first["doi"]
@@ -304,13 +304,13 @@ def test_zenodo_metadata_edit_keeps_the_doi_and_new_files_get_a_new_doi(zenodo_a
 def test_zenodo_new_version_with_the_same_files_is_refused(zenodo_against_fakenodo, uploads):
     zenodo = zenodo_against_fakenodo
     user, dataset = SimpleNamespace(id=1), _dataset_stub()
-    feature_model = _feature_model(uploads, user, dataset, "model.uvl", b"features\n    Root\n")
+    hubfile = _file(uploads, user, dataset, "model.uvl", b"features\n    Root\n")
     deposition_id = zenodo.create_new_deposition(dataset)["id"]
-    zenodo.upload_file(dataset, deposition_id, feature_model, user=user)
+    zenodo.upload_file(dataset, deposition_id, hubfile, user=user)
     zenodo.publish_deposition(deposition_id)
 
     with pytest.raises(Exception, match="Failed to publish deposition"):
-        zenodo.publish_new_version(dataset, deposition_id, [feature_model], user=user)
+        zenodo.publish_new_version(dataset, deposition_id, [hubfile], user=user)
 
 
 def test_zenodo_connection_check_succeeds_against_fakenodo(

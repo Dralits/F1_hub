@@ -15,7 +15,7 @@ import pytest
 from app import db
 from app.features.auth.models import User
 from app.features.dataset.models import Author, DataSet, DSMetaData, PublicationType
-from app.features.featuremodel.models import FeatureModel, FMMetaData
+from app.features.hubfile.models import Hubfile
 from app.features.zenodo.services import ZenodoService
 
 pytestmark = pytest.mark.service
@@ -56,20 +56,11 @@ def _create_dataset(email, publication_type=PublicationType.NONE, tags=None, aut
     return dataset
 
 
-def _create_feature_model(dataset, uvl_filename):
-    fm_meta_data = FMMetaData(
-        uvl_filename=uvl_filename,
-        title="Sample model",
-        description="A sample feature model",
-        publication_type=PublicationType.NONE,
-    )
-    db.session.add(fm_meta_data)
+def _create_hubfile(dataset, filename):
+    hubfile = Hubfile(name=filename, checksum="0" * 32, size=1, data_set_id=dataset.id)
+    db.session.add(hubfile)
     db.session.commit()
-
-    feature_model = FeatureModel(data_set_id=dataset.id, fm_meta_data_id=fm_meta_data.id)
-    db.session.add(feature_model)
-    db.session.commit()
-    return feature_model
+    return hubfile
 
 
 # --------------------------------------------------------------------------
@@ -194,7 +185,7 @@ def test_create_new_deposition_raises_when_zenodo_rejects_it(test_app, clean_dat
 def test_upload_file_posts_the_uvl_file_to_the_deposition(test_app, clean_database, tmp_path, monkeypatch):
     with test_app.app_context():
         dataset = _create_dataset("upload@example.com")
-        feature_model = _create_feature_model(dataset, "model.uvl")
+        hubfile = _create_hubfile(dataset, "model.uvl")
         user = db.session.get(User, dataset.user_id)
 
         file_dir = tmp_path / f"user_{user.id}" / f"dataset_{dataset.id}"
@@ -212,7 +203,7 @@ def test_upload_file_posts_the_uvl_file_to_the_deposition(test_app, clean_databa
 
         with patch("app.features.zenodo.services.requests") as requests_mock:
             requests_mock.post.side_effect = _capture_post
-            result = service.upload_file(dataset, 42, feature_model, user=user)
+            result = service.upload_file(dataset, 42, hubfile, user=user)
 
         assert result == {"id": 99, "filename": "model.uvl"}
         url, kwargs = requests_mock.post.call_args[0][0], requests_mock.post.call_args[1]
@@ -227,7 +218,7 @@ def test_upload_file_posts_the_uvl_file_to_the_deposition(test_app, clean_databa
 def test_upload_file_raises_when_zenodo_rejects_the_upload(test_app, clean_database, tmp_path, monkeypatch):
     with test_app.app_context():
         dataset = _create_dataset("upload-fail@example.com")
-        feature_model = _create_feature_model(dataset, "model.uvl")
+        hubfile = _create_hubfile(dataset, "model.uvl")
         user = db.session.get(User, dataset.user_id)
 
         file_dir = tmp_path / f"user_{user.id}" / f"dataset_{dataset.id}"
@@ -240,7 +231,7 @@ def test_upload_file_raises_when_zenodo_rejects_the_upload(test_app, clean_datab
         with patch("app.features.zenodo.services.requests") as requests_mock:
             requests_mock.post.return_value = _response(413, {"message": "too large"})
             with pytest.raises(Exception, match="Failed to upload files"):
-                service.upload_file(dataset, 42, feature_model, user=user)
+                service.upload_file(dataset, 42, hubfile, user=user)
 
         # The file handle is not leaked when the upload is rejected.
         assert requests_mock.post.call_args[1]["files"]["file"].closed

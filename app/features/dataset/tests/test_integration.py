@@ -115,6 +115,19 @@ def test_doi_landing_page_renders_the_dataset_and_sets_a_view_cookie(test_client
     assert "view_cookie" in response.headers.get("Set-Cookie", "")
 
 
+def test_doi_landing_page_shows_the_part_of_a_uvl_dataset(test_client):
+    user_id = _signup(test_client)
+    with test_client.application.app_context():
+        _attach_file(_make_dataset(user_id, title="Modelled dataset", doi="10.1234/modelled"), name="car.uvl")
+
+    body = test_client.get("/doi/10.1234/modelled/").get_data(as_text=True)
+
+    assert "UVL models" in body
+    assert "car.uvl" in body
+    assert "Syntax check" in body
+    assert "Formula 1 metrics" not in body
+
+
 def test_doi_landing_page_renders_a_dataset_without_tags(test_client):
     user_id = _signup(test_client)
     with test_client.application.app_context():
@@ -212,6 +225,7 @@ def test_api_lists_every_dataset_with_its_files(test_client):
     assert {item["name"] for item in payload["items"]} == {"First dataset", "Second dataset"}
 
     published = next(item for item in payload["items"] if item["name"] == "First dataset")
+    assert published["dataset_type"] == "uvl"
     assert published["doi"].endswith("/doi/10.1234/first")
     assert published["files"] == [{"file_id": file_id, "file_name": "file1.uvl", "size": "2.0 KB"}]
     assert "created" in published

@@ -6,7 +6,7 @@ from werkzeug.utils import secure_filename
 
 from app.features.dataset.repositories import AuthorRepository, DSMetaDataRepository
 from app.features.dataset.services import calculate_checksum_and_size
-from app.features.f1_dataset.models import F1Dataset
+from app.features.f1_dataset.models import LIST_FILTERS, F1Dataset
 from app.features.f1_dataset.repositories import F1DatasetRepository
 from app.features.f1_dataset.validators import (
     ALLOWED_EXTENSION,
@@ -25,6 +25,14 @@ class F1DatasetService(BaseService):
         self.author_repository = AuthorRepository()
         self.dsmetadata_repository = DSMetaDataRepository()
         self.hubfile_repository = HubfileRepository()
+
+    def explore_filter_options(self) -> dict:
+        """The values the explorer's F1 filters offer, taken from the published F1 datasets."""
+        options = {column: set() for column in LIST_FILTERS.values()}
+        for dataset in self.repository.get_synchronized():
+            for column, values in options.items():
+                values.update(getattr(dataset, column))
+        return {name: sorted(options[column]) for name, column in LIST_FILTERS.items()}
 
     def save_temp_csv(self, file, current_user) -> dict:
         """Validate a dropped CSV and keep it in the user's temp folder, only if it is valid."""

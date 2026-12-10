@@ -3,6 +3,7 @@ from enum import Enum
 
 from flask import request
 from sqlalchemy import Enum as SQLAlchemyEnum
+from sqlalchemy import or_
 
 from app import db
 
@@ -102,6 +103,18 @@ class BaseDataset(db.Model):
     def refresh_from_files(self, files: list[tuple[str, str]]) -> None:
         """Recompute what the dataset derives from its ``(name, path)`` files."""
 
+    # Hooks of the explorer, which each type of dataset may override.
+
+    @classmethod
+    def search_conditions(cls, word: str) -> list:
+        """Conditions on the type's own data that match ``word`` in a free-text search."""
+        return []
+
+    @classmethod
+    def explore_conditions(cls, filters: dict) -> list:
+        """Conditions every result must meet, from the type's own explorer ``filters``."""
+        return []
+
     def files(self):
         return list(self.hubfiles)
 
@@ -143,6 +156,7 @@ class BaseDataset(db.Model):
             "title": self.ds_meta_data.title,
             "id": self.id,
             "dataset_type": self.dataset_type,
+            "dataset_type_label": self.get_dataset_type_label(),
             "created_at": self.created_at,
             "created_at_timestamp": int(self.created_at.timestamp()),
             "description": self.ds_meta_data.description,
@@ -187,6 +201,33 @@ class UVLDataset(BaseDataset):
 
     def get_file_extension(self) -> str:
         return ".uvl"
+
+    @classmethod
+    def search_conditions(cls, word: str) -> list:
+        from app.features.featuremodel.models import FeatureModel, FMMetaData
+
+        pattern = f"%{word}%"
+        matching = (
+            db.select(FeatureModel.data_set_id)
+            .join(FMMetaData, FeatureModel.fm_meta_data_id == FMMetaData.id)
+            .where(
+                or_(
+                    FMMetaData.uvl_filename.ilike(pattern),
+                    FMMetaData.title.ilike(pattern),
+                    FMMetaData.description.ilike(pattern),
+                    FMMetaData.publication_doi.ilike(pattern),
+                    FMMetaData.tags.ilike(pattern),
+                )
+            )
+        )
+        return [BaseDataset.id.in_(matching)]
+
+    @classmethod
+    def explore_conditions(cls, filters: dict) -> list:
+        from app.features.featuremodel.models import FeatureModel
+
+        # A UVL dataset without feature models is not listed.
+        return [or_(BaseDataset.dataset_type != "uvl", BaseDataset.id.in_(db.select(FeatureModel.data_set_id)))]
 
     def files(self):
         hubfiles = getattr(self, "hubfiles", None)

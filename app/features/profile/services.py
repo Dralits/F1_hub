@@ -1,6 +1,6 @@
 from splent_framework.services.BaseService import BaseService
 
-from app.features.dataset.repositories import DataSetRepository
+from app.features.dataset.repositories import BaseDatasetRepository
 from app.features.profile.repositories import UserProfileRepository
 
 
@@ -10,7 +10,7 @@ class UserProfileService(BaseService):
 
     def __init__(self):
         super().__init__(UserProfileRepository())
-        self._datasets = DataSetRepository()
+        self._datasets = BaseDatasetRepository()
 
     def update_profile(self, user_profile_id, form):
         if form.validate():

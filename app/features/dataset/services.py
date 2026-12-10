@@ -21,7 +21,7 @@ from app.features.dataset.models import (
 )
 from app.features.dataset.repositories import (
     AuthorRepository,
-    DataSetRepository,
+    BaseDatasetRepository,
     DOIMappingRepository,
     DSDownloadRecordRepository,
     DSMetaDataRepository,
@@ -146,7 +146,7 @@ class UVLDatasetService(BaseService):
 
 class DataSetService(BaseService):
     def __init__(self):
-        super().__init__(DataSetRepository())
+        super().__init__(BaseDatasetRepository())
         self.uvl_dataset_service = UVLDatasetService()
         self.feature_model_repository = FeatureModelRepository()
         self.author_repository = AuthorRepository()

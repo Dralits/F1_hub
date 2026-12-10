@@ -3,13 +3,14 @@ from splent_framework.resources.generic_resource import create_resource
 from splent_framework.serialisers.serializer import Serializer
 
 from app import db
-from app.features.dataset.models import DataSet
+from app.features.dataset.models import BaseDataset
 
 file_fields = {"file_id": "id", "file_name": "name", "size": "get_formatted_size"}
 file_serializer = Serializer(file_fields)
 
 dataset_fields = {
     "dataset_id": "id",
+    "dataset_type": "dataset_type",
     "created": "created_at",
     "name": "name",
     "doi": "get_uvlhub_doi",
@@ -18,13 +19,13 @@ dataset_fields = {
 
 dataset_serializer = Serializer(dataset_fields, related_serializers={"files": file_serializer})
 
-_BaseDataSetResource = create_resource(DataSet, dataset_serializer)
+_BaseDataSetResource = create_resource(BaseDataset, dataset_serializer)
 
 
 class DataSetResource(_BaseDataSetResource):
     def get(self, id=None):
         if id is not None:
-            if db.session.get(DataSet, id) is None:
+            if db.session.get(BaseDataset, id) is None:
                 abort(404, message="DataSet not found")
             return super().get(id=id)
         return super().get()
