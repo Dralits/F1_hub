@@ -22,10 +22,10 @@ pytestmark = pytest.mark.e2e
 
 PASSWORD = "1234"
 
-# Seeded development data: each user owns two synchronized datasets.
+# Seeded development data: the synchronized UVL and F1 datasets of each user.
 DATASETS_BY_OWNER = {
-    "user1@example.com": {"Sample dataset 1", "Sample dataset 3"},
-    "user2@example.com": {"Sample dataset 2", "Sample dataset 4"},
+    "user1@example.com": {"Sample dataset 1", "Sample dataset 3", "Europa 2024", "Carreras con lluvia 2024"},
+    "user2@example.com": {"Sample dataset 2", "Sample dataset 4", "Carreras nocturnas 2024"},
 }
 ALL_SEEDED_TITLES = set().union(*DATASETS_BY_OWNER.values())
 
