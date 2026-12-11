@@ -1,7 +1,7 @@
 """Service-level tests for public — the statistics the landing page aggregates.
 
 The public feature owns no models of its own: its only route builds the
-homepage out of ``DataSetService`` and ``FeatureModelService`` calls. These
+homepage out of ``DataSetService`` and ``HubfileService`` calls. These
 tests pin that aggregation contract against a real database.
 """
 
@@ -12,8 +12,8 @@ from app.features.auth.models import User
 from app.features.dataset.models import DataSet, DSDownloadRecord, DSMetaData, DSViewRecord, PublicationType
 from app.features.dataset.services import DataSetService
 from app.features.featuremodel.models import FeatureModel
-from app.features.featuremodel.services import FeatureModelService
 from app.features.hubfile.models import Hubfile, HubfileDownloadRecord, HubfileViewRecord
+from app.features.hubfile.services import HubfileService
 
 pytestmark = pytest.mark.service
 
@@ -56,15 +56,15 @@ def _create_feature_model_with_file(dataset):
 def test_homepage_statistics_are_zero_on_empty_database(test_app, clean_database):
     with test_app.app_context():
         dataset_service = DataSetService()
-        feature_model_service = FeatureModelService()
+        hubfile_service = HubfileService()
 
         assert dataset_service.latest_synchronized() == []
         assert dataset_service.count_synchronized_datasets() == 0
-        assert feature_model_service.count_feature_models() == 0
+        assert hubfile_service.count() == 0
         assert dataset_service.total_dataset_downloads() == 0
         assert dataset_service.total_dataset_views() == 0
-        assert feature_model_service.total_feature_model_downloads() == 0
-        assert feature_model_service.total_feature_model_views() == 0
+        assert hubfile_service.total_hubfile_downloads() == 0
+        assert hubfile_service.total_hubfile_views() == 0
 
 
 def test_counters_reflect_persisted_rows(test_app, clean_database):
@@ -83,15 +83,15 @@ def test_counters_reflect_persisted_rows(test_app, clean_database):
         db.session.commit()
 
         dataset_service = DataSetService()
-        feature_model_service = FeatureModelService()
+        hubfile_service = HubfileService()
 
         # Only the dataset carrying a DOI counts as synchronized.
         assert dataset_service.count_synchronized_datasets() == 1
-        assert feature_model_service.count_feature_models() == 2
+        assert hubfile_service.count() == 2
         assert dataset_service.total_dataset_views() == 1
         assert dataset_service.total_dataset_downloads() == 2
-        assert feature_model_service.total_feature_model_views() == 3
-        assert feature_model_service.total_feature_model_downloads() == 4
+        assert hubfile_service.total_hubfile_views() == 3
+        assert hubfile_service.total_hubfile_downloads() == 4
 
 
 def test_latest_synchronized_returns_five_newest_synchronized_datasets(test_app, clean_database):

@@ -1,0 +1,33 @@
+{# Where each file of a dataset built from other datasets' files was taken from. #}
+<div class="card" id="provenance">
+  <div class="card-body">
+    <h3>Provenance</h3>
+    <p class="text-secondary">This dataset was built from files of other published datasets.</p>
+    <table class="table table-sm">
+      <thead>
+        <tr>
+          <th>File</th>
+          <th>Taken from</th>
+          <th>DOI</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for provenance in dataset.get_provenance() %}
+        <tr>
+          <td>
+            {{ provenance.file.name }}
+            {% if provenance.file.name != provenance.source_file_name %}
+            <br /><small class="text-muted">({{ provenance.source_file_name }})</small>
+            {% endif %}
+          </td>
+          <td>{{ provenance.source_dataset_title }}</td>
+          <td>
+            <a href="{{ url_for('dataset.subdomain_index', doi=provenance.source_dataset_doi) }}"
+               class="provenance_link">{{ provenance.source_dataset_doi }}</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

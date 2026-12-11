@@ -8,7 +8,9 @@ seeded development database rather than the test database. Run with::
 
 The tests only read: they log in as the seeded users, browse their dataset
 lists and open dataset pages by DOI. Nothing is uploaded or deleted, because
-the development database is shared and never reset between runs.
+the development database is shared and never reset between runs. Filling the
+cart only changes the session, and is undone; downloading it records the
+downloads.
 """
 
 import pytest
@@ -22,10 +24,10 @@ pytestmark = pytest.mark.e2e
 
 PASSWORD = "1234"
 
-# Seeded development data: each user owns two synchronized datasets.
+# Seeded development data: the synchronized UVL and F1 datasets of each user.
 DATASETS_BY_OWNER = {
-    "user1@example.com": {"Sample dataset 1", "Sample dataset 3"},
-    "user2@example.com": {"Sample dataset 2", "Sample dataset 4"},
+    "user1@example.com": {"Sample dataset 1", "Sample dataset 3", "Europa 2024", "Carreras con lluvia 2024"},
+    "user2@example.com": {"Sample dataset 2", "Sample dataset 4", "Carreras nocturnas 2024"},
 }
 ALL_SEEDED_TITLES = set().union(*DATASETS_BY_OWNER.values())
 
@@ -35,6 +37,10 @@ SAMPLE_TITLE = "Sample dataset 1"
 SAMPLE_DESCRIPTION = "Description for dataset 1"
 SAMPLE_AUTHOR = "Author 1"
 SAMPLE_FILES = {"file1.uvl", "file2.uvl", "file3.uvl"}
+
+# Another seeded dataset, of user2.
+OTHER_DOI = "10.1234/dataset2"
+OTHER_TITLE = "Sample dataset 2"
 
 LOGGED_IN = (By.CSS_SELECTOR, 'a[href="/logout"]')
 
@@ -177,6 +183,67 @@ def test_dataset_page_links_back_to_explore_and_to_the_full_download():
 
         download = driver.find_element(By.CSS_SELECTOR, 'a.btn[href^="/dataset/download/"]')
         assert "Download all" in download.text
+    finally:
+        close_driver(driver)
+
+
+def scroll_to(driver, element):
+    """The theme scrolls smoothly, so a click right after a default
+    scrollIntoView lands where the element was: scroll instantly."""
+    driver.execute_script("arguments[0].scrollIntoView({block: 'center', behavior: 'instant'});", element)
+    return element
+
+
+def test_an_anonymous_cart_is_filled_from_explore_and_a_dataset_page_and_downloaded():
+    """Only the session changes, besides the download records: the cart is emptied at the end."""
+    driver = initialize_driver()
+    try:
+        host = get_host_for_selenium_testing()
+
+        # Explore adds every file of a result.
+        driver.get(f"{host}/explore")
+        add = WebDriverWait(driver, 15).until(
+            EC.element_to_be_clickable(
+                (
+                    By.XPATH,
+                    f"//div[contains(@class, 'card')][.//h3/a[normalize-space()='{SAMPLE_TITLE}']]"
+                    "//button[contains(@class, 'add-to-cart')]",
+                )
+            )
+        )
+        scroll_to(driver, add).click()
+        WebDriverWait(driver, 15).until(EC.text_to_be_present_in_element((By.ID, "cart_count"), str(len(SAMPLE_FILES))))
+
+        # A dataset page adds the files ticked on it.
+        driver.get(f"{host}/doi/{OTHER_DOI}/")
+        checkbox = WebDriverWait(driver, 15).until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, '#cart_files_form input[name="file_ids"]'))
+        )
+        scroll_to(driver, checkbox).click()
+        assert checkbox.is_selected()
+        scroll_to(driver, driver.find_element(By.ID, "add_to_cart")).click()
+        flash = WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.ID, "flash_message")))
+        assert "added to your cart" in flash.text
+
+        driver.get(f"{host}/dataset/cart")
+        table = WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.ID, "cart_files")))
+        assert SAMPLE_TITLE in table.text and OTHER_TITLE in table.text
+        assert driver.find_element(By.ID, "cart_count").text.strip() == str(len(SAMPLE_FILES) + 1)
+        # Building a dataset asks an anonymous visitor to log in first.
+        assert driver.find_element(By.ID, "login_to_build").is_displayed()
+
+        download = driver.find_element(By.ID, "download_cart")
+        assert download.get_attribute("href").endswith("/dataset/cart/download")
+        status, content_type = driver.execute_async_script(
+            "const done = arguments[arguments.length - 1];"
+            "fetch('/dataset/cart/download').then(r => done([r.status, r.headers.get('Content-Type')]));"
+        )
+        assert status == 200
+        assert content_type == "application/zip"
+
+        scroll_to(driver, driver.find_element(By.ID, "clear_cart")).click()
+        WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.ID, "empty_cart")))
+        assert driver.find_element(By.ID, "cart_count").text.strip() == "0"
     finally:
         close_driver(driver)
 

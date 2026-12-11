@@ -1,0 +1,74 @@
+{# Shared submit block. Optional: upload_url (default: UVL upload) and upload_agreement_subject. #}
+    <div class="row" id="upload_dataset" style="display: none">
+
+        <div class="col-12">
+
+            <hr>
+
+            <h1 class="h3 mb-3 mt-2">Upload dataset</h1>
+
+            <div style="padding-left: 2rem">
+
+                <label class="form-check">
+                    <input id="agreeCheckbox" class="form-check-input" type="checkbox" value="">
+                    <span class="form-check-label" style="font-size: 15px">
+                                I agree to have my {{ upload_agreement_subject | default("feature models") }} automatically uploaded to Zenodo and made available to the public according to the <a
+                            href="https://en.wikipedia.org/wiki/Open_science" target="_blank">Open Science</a> manifesto
+                            </span>
+                </label>
+
+                <button id="upload_button" class="btn btn-primary mt-2" disabled
+                        data-upload-url="{{ upload_url | default(url_for('dataset.upload_dataset')) }}">
+                    <i data-feather="upload" class="center-button-icon"></i>
+                    Upload dataset</button>
+
+                <div id="loading" style="display: none">
+                    <img width="40px" src="{{ url_for("static", filename="gifs/loading.svg") }}"/>
+                    Uploading dataset, please wait...
+                </div>
+
+                <div class="row">
+                    <div class="col-12 mb-3">
+
+                    </div>
+                </div>
+
+                <div class="alert alert-error" role="alert" id="upload_error"
+                     style="display: none">
+                    <div class="alert-message">
+
+                        <h4 class="alert-heading"><i class="align-middle" data-feather="alert-triangle"></i> Limited
+                            connection to the Zenodo API</h4>
+                        <p class="p-0 m-0">
+                            There seems to be some kind of problem with the Zenodo API and synchronization of your
+                            dataset
+                            files may not be possible. We will save your files locally to eventually synchronize
+                            them with
+                            Zenodo. Sorry for the inconvenience, Zenodo is an external service and we can't do
+                            anything about it.
+                        </p>
+                    </div>
+                </div>
+
+
+                <span class="text-danger mt-2" id="upload_error" style="display: none">
+
+                    </span>
+
+                <script>
+                    const checkbox = document.getElementById('agreeCheckbox');
+                    const upload_button = document.getElementById('upload_button');
+
+                    checkbox.addEventListener('change', function () {
+                        upload_button.disabled = !checkbox.checked;
+                    });
+                </script>
+
+            </div>
+
+
+
+
+        </div>
+
+    </div>

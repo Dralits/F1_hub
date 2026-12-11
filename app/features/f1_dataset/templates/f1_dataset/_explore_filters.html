@@ -1,0 +1,24 @@
+{% set options = get_f1_explore_options() %}
+{% for name, label in [("f1_season", "Season"), ("f1_circuit", "Circuit"), ("f1_country", "Country"),
+                       ("f1_driver", "Driver"), ("f1_team", "Team")] %}
+<div class="col-lg-6">
+    <div class="mb-3">
+        <label class="form-label" for="{{ name }}">{{ label }}</label>
+        <select class="form-control" id="{{ name }}" name="{{ name }}">
+            <option value="any">Any</option>
+            {% for value in options[name] %}
+            <option value="{{ value }}">{{ value }}</option>
+            {% endfor %}
+        </select>
+    </div>
+</div>
+{% endfor %}
+<div class="col-12 mb-3">
+    {% for name, label in [("f1_rain", "Rain"), ("f1_night", "Night race"), ("f1_safety_car", "Safety car"),
+                           ("f1_red_flag", "Red flag")] %}
+    <label class="form-check form-check-inline">
+        <input class="form-check-input" type="checkbox" id="{{ name }}" name="{{ name }}">
+        <span class="form-check-label">{{ label }}</span>
+    </label>
+    {% endfor %}
+</div>

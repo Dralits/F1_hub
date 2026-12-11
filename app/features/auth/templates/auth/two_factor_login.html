@@ -1,0 +1,32 @@
+{% extends "base_template.html" %}
+
+{% block title %}Two-factor authentication{% endblock %}
+
+{% block content %}
+
+<h1 class="h2 mb-3"><b>Two-factor authentication</b></h1>
+
+{% include "auth/_flashes.html" %}
+
+<div class="row">
+    <div class="col-md-6 col-12">
+        <p>Open your authenticator app and type the 6-digit code for this account.
+           If you lost your phone, type one of your recovery codes instead.</p>
+
+        <form action="{{ url_for('auth.login_two_factor') }}" method="post" novalidate>
+            {{ form.hidden_tag() }}
+            <div class="mb-3">
+                {{ form.code.label(class="form-label") }}
+                {{ form.code(class="form-control", placeholder="123456 or recovery code",
+                             autocomplete="one-time-code", autofocus=true) }}
+                {% for error in form.code.errors %}
+                <span style="color: red;">{{ error }}</span>
+                {% endfor %}
+            </div>
+            <button type="submit" class="btn btn-primary" id="submit">Verify</button>
+            <a class="btn btn-link" href="{{ url_for('auth.logout') }}">Cancel</a>
+        </form>
+    </div>
+</div>
+
+{% endblock %}

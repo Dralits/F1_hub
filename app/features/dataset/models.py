@@ -1,8 +1,10 @@
+import os
 from datetime import datetime, timezone
 from enum import Enum
 
 from flask import request
 from sqlalchemy import Enum as SQLAlchemyEnum
+from sqlalchemy import or_
 
 from app import db
 
@@ -90,8 +92,56 @@ class BaseDataset(db.Model):
     def get_zenodo_keywords(self) -> list[str]:
         return ["f1hub"]
 
+    # Hooks of the edit flow, which each type of dataset overrides.
+
+    def get_file_extension(self) -> str:
+        return ""
+
+    def check_files(self, files: list[tuple[str, str]]) -> list[str]:
+        """Errors in the ``(name, path)`` files the dataset would hold after an edit."""
+        return []
+
+    def refresh_from_files(self, files: list[tuple[str, str]]) -> None:
+        """Recompute what the dataset derives from its ``(name, path)`` files."""
+
+    def link_new_file(self, name: str) -> dict:
+        """Extra columns of the Hubfile of a file added in an edit. Rows only; nothing is committed."""
+        return {}
+
+    # Hooks of the explorer, which each type of dataset may override.
+
+    @classmethod
+    def search_conditions(cls, word: str) -> list:
+        """Conditions on the type's own data that match ``word`` in a free-text search."""
+        return []
+
+    @classmethod
+    def explore_conditions(cls, filters: dict) -> list:
+        """Conditions every result must meet, from the type's own explorer ``filters``."""
+        return []
+
+    # The same hooks for the Elasticsearch index. Each type keeps its data under its own key ("uvl", "f1").
+
+    @classmethod
+    def search_text_fields(cls) -> dict:
+        """Fields of ``search_document()`` the text search reads: ``{field: (label, boost)}``."""
+        return {}
+
+    def search_document(self) -> dict:
+        """The type's own data for the index."""
+        return {}
+
+    @classmethod
+    def search_filters(cls, filters: dict) -> list[dict]:
+        """Elasticsearch filters for the type's own explorer ``filters``, as ``explore_conditions``."""
+        return []
+
     def files(self):
         return list(self.hubfiles)
+
+    def get_provenance(self) -> list:
+        """The provenance of the files taken from other datasets, when it was built from them."""
+        return [file.provenance for file in self.files() if file.provenance is not None]
 
     def delete(self):
         db.session.delete(self)
@@ -109,12 +159,10 @@ class BaseDataset(db.Model):
         return None
 
     def get_files_count(self):
-        files = self.files() if hasattr(self, "files") else [file for fm in self.feature_models for file in fm.files]
-        return len(files)
+        return len(self.files())
 
     def get_file_total_size(self):
-        files = self.files() if hasattr(self, "files") else [file for fm in self.feature_models for file in fm.files]
-        return sum(file.size for file in files)
+        return sum(file.size for file in self.files())
 
     def get_file_total_size_for_human(self):
         from app.features.dataset.services import SizeService
@@ -131,6 +179,7 @@ class BaseDataset(db.Model):
             "title": self.ds_meta_data.title,
             "id": self.id,
             "dataset_type": self.dataset_type,
+            "dataset_type_label": self.get_dataset_type_label(),
             "created_at": self.created_at,
             "created_at_timestamp": int(self.created_at.timestamp()),
             "description": self.ds_meta_data.description,
@@ -173,6 +222,76 @@ class UVLDataset(BaseDataset):
     def get_zenodo_keywords(self) -> list[str]:
         return ["uvlhub"]
 
+    def get_file_extension(self) -> str:
+        return ".uvl"
+
+    def link_new_file(self, name: str) -> dict:
+        # Every UVL file belongs to a feature model.
+        from app.features.featuremodel.models import FeatureModel, FMMetaData
+
+        fm_meta_data = FMMetaData(
+            uvl_filename=name, title=os.path.splitext(name)[0], description="", publication_type=PublicationType.NONE
+        )
+        db.session.add(fm_meta_data)
+        db.session.flush()
+        feature_model = FeatureModel(data_set_id=self.id, fm_meta_data_id=fm_meta_data.id)
+        db.session.add(feature_model)
+        db.session.flush()
+        return {"feature_model_id": feature_model.id}
+
+    @classmethod
+    def search_conditions(cls, word: str) -> list:
+        from app.features.featuremodel.models import FeatureModel, FMMetaData
+
+        pattern = f"%{word}%"
+        matching = (
+            db.select(FeatureModel.data_set_id)
+            .join(FMMetaData, FeatureModel.fm_meta_data_id == FMMetaData.id)
+            .where(
+                or_(
+                    FMMetaData.uvl_filename.ilike(pattern),
+                    FMMetaData.title.ilike(pattern),
+                    FMMetaData.description.ilike(pattern),
+                    FMMetaData.publication_doi.ilike(pattern),
+                    FMMetaData.tags.ilike(pattern),
+                )
+            )
+        )
+        return [BaseDataset.id.in_(matching)]
+
+    @classmethod
+    def explore_conditions(cls, filters: dict) -> list:
+        from app.features.featuremodel.models import FeatureModel
+
+        # A UVL dataset without feature models is not listed.
+        return [or_(BaseDataset.dataset_type != "uvl", BaseDataset.id.in_(db.select(FeatureModel.data_set_id)))]
+
+    @classmethod
+    def search_text_fields(cls) -> dict:
+        return {
+            "uvl.models.title": ("Feature model", 1.5),
+            "uvl.models.filename": ("UVL file", 1.5),
+            "uvl.models.description": ("Feature model description", 1),
+            "uvl.models.tags": ("Feature model tag", 1),
+        }
+
+    def search_document(self) -> dict:
+        models = [fm.fm_meta_data for fm in self.feature_models if fm.fm_meta_data]
+        return {
+            "uvl": {
+                "models": [
+                    {"title": m.title, "filename": m.uvl_filename, "description": m.description, "tags": m.tags}
+                    for m in models
+                ]
+            }
+        }
+
+    @classmethod
+    def search_filters(cls, filters: dict) -> list[dict]:
+        # As in explore_conditions: a UVL dataset without feature models is not listed.
+        not_uvl = {"bool": {"must_not": {"term": {"dataset_type.keyword": "uvl"}}}}
+        return [{"bool": {"should": [not_uvl, {"exists": {"field": "uvl.models.filename"}}]}}]
+
     def files(self):
         hubfiles = getattr(self, "hubfiles", None)
         if hubfiles:
@@ -185,6 +304,49 @@ class UVLDataset(BaseDataset):
 
 # Backward-compatible alias for existing imports and tests
 DataSet = UVLDataset
+
+
+class FileProvenance(db.Model):
+    """Where a file of a dataset built from files of other datasets was taken from.
+
+    The title and DOI of the source dataset are copied, so the record still
+    holds when the source gets a new version or is deleted.
+    """
+
+    __tablename__ = "file_provenance"
+
+    id = db.Column(db.Integer, primary_key=True)
+    file_id = db.Column(db.Integer, db.ForeignKey("file.id", ondelete="CASCADE"), nullable=False, unique=True)
+    source_file_id = db.Column(db.Integer, db.ForeignKey("file.id", ondelete="SET NULL"))
+    source_file_name = db.Column(db.String(120), nullable=False)
+    source_dataset_id = db.Column(db.Integer, db.ForeignKey("data_set.id", ondelete="SET NULL"))
+    source_dataset_title = db.Column(db.String(120), nullable=False)
+    source_dataset_doi = db.Column(db.String(120), nullable=False)
+
+    file = db.relationship(
+        "Hubfile",
+        foreign_keys=[file_id],
+        # The database drops the provenance with its file (ondelete CASCADE).
+        backref=db.backref("provenance", uselist=False, cascade="all, delete-orphan", passive_deletes=True),
+    )
+
+    def __repr__(self):
+        return f"FileProvenance<file={self.file_id}, source={self.source_file_id}>"
+
+
+class CartItem(db.Model):
+    """A file in the cart of a logged-in user, kept between sessions."""
+
+    __tablename__ = "cart_item"
+    __table_args__ = (db.UniqueConstraint("user_id", "file_id"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False)
+    file_id = db.Column(db.Integer, db.ForeignKey("file.id", ondelete="CASCADE"), nullable=False)
+    added_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+    def __repr__(self):
+        return f"CartItem<user={self.user_id}, file={self.file_id}>"
 
 
 class DSDownloadRecord(db.Model):

@@ -65,6 +65,16 @@ chico sundermann">
                 </li>
                 {% endfor %}
 
+                {% if get_cart_count is defined %}
+                <li class="sidebar-item {{ 'active' if request.endpoint == 'dataset.cart' else '' }}">
+                    <a class="sidebar-link" href="{{ url_for('dataset.cart') }}" id="cart_link">
+                        <i class="align-middle" data-feather="shopping-cart"></i> <span
+                            class="align-middle">My cart</span>
+                        <span class="badge bg-secondary ms-1" id="cart_count">{{ get_cart_count() }}</span>
+                    </a>
+                </li>
+                {% endif %}
+
                 {% if current_user.is_anonymous %}
 
                     <li class="sidebar-header">
@@ -90,12 +100,16 @@ chico sundermann">
                         Datasets
                     </li>
 
-                    <li class="sidebar-item {{ 'active' if request.endpoint == 'dataset.create_dataset' else '' }}">
-                        <a class="sidebar-link" href="{{ url_for('dataset.create_dataset') }}">
+                    {% if get_dataset_types is defined %}
+                    {% for dataset_type in get_dataset_types() %}
+                    <li class="sidebar-item {{ 'active' if request.endpoint == dataset_type.upload_endpoint else '' }}">
+                        <a class="sidebar-link" href="{{ url_for(dataset_type.upload_endpoint) }}">
                             <i class="align-middle" data-feather="upload"></i> <span
-                                class="align-middle">Upload dataset</span>
+                                class="align-middle">Upload {{ dataset_type.label }} dataset</span>
                         </a>
                     </li>
+                    {% endfor %}
+                    {% endif %}
 
                     <li class="sidebar-item {{ 'active' if request.endpoint == 'dataset.list_dataset' else '' }}">
                         <a class="sidebar-link" href="{{ url_for('dataset.list_dataset') }}">
@@ -115,6 +129,13 @@ chico sundermann">
                         </a>
                     </li>
 
+                    <li class="sidebar-item {{ 'active' if request.endpoint == 'auth.two_factor' else '' }}">
+                        <a class="sidebar-link" href="{{ url_for('auth.two_factor') }}">
+                            <i class="align-middle" data-feather="shield"></i> <span
+                                class="align-middle">Two-factor auth</span>
+                        </a>
+                    </li>
+
                     <li class="sidebar-item">
                         <a class="sidebar-link" href="{{ url_for('auth.logout') }}">
                             <i class="align-middle" data-feather="log-out"></i> <span
@@ -130,7 +151,7 @@ chico sundermann">
             <div class="sidebar-cta text-center">
                 <div class="sidebar-cta-content">
                     <div class="text">
-                        Compilation build <a href="https://github.com/diverso-lab/uvlhub/releases/tag/{{ APP_VERSION }}" target="_blank">{{ APP_VERSION }}</a>
+                        Compilation build <a href="https://github.com/Dralits/F1_hub/releases/tag/{{ APP_VERSION }}" target="_blank">{{ APP_VERSION }}</a>
                     </div>
                 </div>
             </div>
@@ -208,7 +229,7 @@ chico sundermann">
                     <div class="col-6 text-end">
                         <ul class="list-inline">
                             <li class="list-inline-item">
-                                <a class="text-muted" href="https://github.com/diverso-lab/uvlhub"
+                                <a class="text-muted" href="https://github.com/Dralits/F1_hub"
                                    target="_blank">
                                     <i class="align-middle" data-feather="github"></i>
                                     Repository on GitHub</a>

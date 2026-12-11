@@ -1,0 +1,166 @@
+<div class="card" id="f1_metrics">
+  <div class="card-body">
+    <h4>Formula 1 metrics</h4>
+    <div class="row mb-1">
+      <div class="col-6 text-secondary">Grands Prix</div>
+      <div class="col-6">{{ dataset.grand_prix_count }}</div>
+    </div>
+    <div class="row mb-1">
+      <div class="col-6 text-secondary">Seasons</div>
+      <div class="col-6">{{ dataset.seasons | join(", ") }}</div>
+    </div>
+    <div class="row mb-1">
+      <div class="col-6 text-secondary">Circuits</div>
+      <div class="col-6">{{ dataset.circuits | join(", ") }}</div>
+    </div>
+    <div class="row mb-1">
+      <div class="col-6 text-secondary">Countries</div>
+      <div class="col-6">{{ dataset.countries | join(", ") }}</div>
+    </div>
+    <div class="row mb-1">
+      <div class="col-6 text-secondary">Drivers / teams</div>
+      <div class="col-6">{{ dataset.drivers | length }} / {{ dataset.teams | length }}</div>
+    </div>
+    <div class="row mb-1">
+      <div class="col-6 text-secondary">Winners</div>
+      <div class="col-6">{{ dataset.winners | join(", ") }}</div>
+    </div>
+    <div class="row mb-2">
+      <div class="col-6 text-secondary">Rows / laps</div>
+      <div class="col-6">{{ dataset.total_rows }} / {{ dataset.total_laps }}</div>
+    </div>
+    {% for flag, label in [("has_rain", "Rain"), ("has_night_race", "Night race"),
+                           ("has_safety_car", "Safety car"), ("has_red_flag", "Red flag")] %}
+    {% if dataset[flag] %}<span class="badge bg-secondary">{{ label }}</span>{% endif %}
+    {% endfor %}
+  </div>
+</div>
+
+{% with view_file_function = "viewCsvFile" %}
+{% include "dataset/_dataset_files.html" %}
+{% endwith %}
+
+<div class="card mt-3" id="f1_races">
+  <div class="card-body">
+    <h4>Results by Grand Prix</h4>
+    {% for race in dataset.race_summaries %}
+    <details class="mb-2">
+      <summary><b>{{ race.grand_prix }}</b> ({{ race.season }})</summary>
+      <p class="text-secondary mb-1 mt-1">
+        {{ race.date }} · {{ race.circuit }}, {{ race.city }} ({{ race.country }}) · {{ race.laps }} laps
+      </p>
+      <table class="table table-sm mb-1">
+        <tbody>
+          <tr><td class="text-secondary">Pole</td><td>{{ race.pole.driver }} ({{ race.pole.team }})</td></tr>
+          {% for entry in race.podium %}
+          <tr>
+            <td class="text-secondary">P{{ entry.position }}</td>
+            <td>{{ entry.driver }} ({{ entry.team }})</td>
+          </tr>
+          {% endfor %}
+          {% if race.fastest_lap %}
+          <tr><td class="text-secondary">Fastest lap</td><td>{{ race.fastest_lap.driver }} ({{ race.fastest_lap.time_s }} s)</td></tr>
+          {% endif %}
+          {% if race.top_speed %}
+          <tr><td class="text-secondary">Top speed</td><td>{{ race.top_speed.driver }} ({{ race.top_speed.speed_kmh }} km/h)</td></tr>
+          {% endif %}
+          {% if race.fastest_pit_stop %}
+          <tr><td class="text-secondary">Fastest pit stop</td><td>{{ race.fastest_pit_stop.driver }} ({{ race.fastest_pit_stop.time_s }} s)</td></tr>
+          {% endif %}
+          {% if race.best_start %}
+          <tr><td class="text-secondary">Best start</td><td>{{ race.best_start.driver }} (+{{ race.best_start.positions_gained }})</td></tr>
+          {% endif %}
+          {% if race.most_overtakes %}
+          <tr><td class="text-secondary">Most overtakes</td><td>{{ race.most_overtakes.driver }} ({{ race.most_overtakes.overtakes }})</td></tr>
+          {% endif %}
+          <tr><td class="text-secondary">Retirements</td><td>{{ race.retirements }} of {{ race.drivers }}</td></tr>
+        </tbody>
+      </table>
+      {% for flag, label in [("rain", "Rain"), ("night", "Night race"), ("safety_car", "Safety car"),
+                             ("red_flag", "Red flag")] %}
+      {% if race[flag] %}<span class="badge bg-secondary">{{ label }}</span>{% endif %}
+      {% endfor %}
+    </details>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="modal fade" id="csvViewerModal" tabindex="-1" aria-labelledby="csvViewerModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="csvViewerModalLabel">CSV preview</h5>
+        <div>
+          <a href="#" class="btn btn-outline-primary btn-sm" id="csvDownloadButton" style="border-radius: 5px">
+            <i data-feather="download"></i>
+          </a>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+      </div>
+      <div class="modal-body" style="max-height: 75vh; overflow: auto">
+        <table class="table table-sm table-striped" id="csvTable"></table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Splits CSV text into rows of fields, honouring quoted fields.
+  function parseCsv(text) {
+    const rows = [];
+    let row = [];
+    let field = "";
+    let quoted = false;
+    text = text.replace(/^﻿/, "");
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c === '"' && text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else if (c === '"') {
+          quoted = false;
+        } else {
+          field += c;
+        }
+      } else if (c === '"') {
+        quoted = true;
+      } else if (c === ",") {
+        row.push(field);
+        field = "";
+      } else if (c === "\n" || c === "\r") {
+        if (c === "\r" && text[i + 1] === "\n") i++;
+        row.push(field);
+        if (row.some((value) => value !== "")) rows.push(row);
+        row = [];
+        field = "";
+      } else {
+        field += c;
+      }
+    }
+    row.push(field);
+    if (row.some((value) => value !== "")) rows.push(row);
+    return rows;
+  }
+
+  function viewCsvFile(fileId) {
+    fetch(`/file/view/${fileId}`)
+      .then((response) => response.json())
+      .then((data) => {
+        const table = document.getElementById("csvTable");
+        table.innerHTML = "";
+        const head = table.appendChild(document.createElement("thead"));
+        const body = table.appendChild(document.createElement("tbody"));
+        parseCsv(data.content || "").forEach((values, index) => {
+          const tr = (index === 0 ? head : body).appendChild(document.createElement("tr"));
+          values.forEach((value) => {
+            const cell = tr.appendChild(document.createElement(index === 0 ? "th" : "td"));
+            cell.textContent = value;
+          });
+        });
+        document.getElementById("csvDownloadButton").href = `/file/download/${fileId}`;
+        new bootstrap.Modal(document.getElementById("csvViewerModal")).show();
+      })
+      .catch((error) => console.error("Error loading file:", error));
+  }
+</script>

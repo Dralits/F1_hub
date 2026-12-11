@@ -15,8 +15,9 @@ from flask import (
 from flask_login import current_user, login_required
 
 from app.features.dataset import dataset_bp
-from app.features.dataset.forms import DataSetEditForm, DataSetForm
+from app.features.dataset.forms import DataSetBuildForm, DataSetEditForm, DataSetForm
 from app.features.dataset.services import (
+    CartService,
     DataSetService,
     DOIMappingService,
     DSDownloadRecordService,
@@ -24,6 +25,7 @@ from app.features.dataset.services import (
     DSViewRecordService,
     UVLDatasetService,
 )
+from app.features.hubfile.services import HubfileDownloadRecordService
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +35,8 @@ uvl_dataset_service = UVLDatasetService()
 dsmetadata_service = DSMetaDataService()
 doi_mapping_service = DOIMappingService()
 ds_view_record_service = DSViewRecordService()
+cart_service = CartService()
+hubfile_download_record_service = HubfileDownloadRecordService()
 
 
 @dataset_bp.route("/dataset/upload", methods=["GET"])
@@ -83,6 +87,82 @@ def edit_dataset(dataset_id):
             status = 400
 
     return render_template("dataset/edit_dataset.html", form=form, dataset=dataset, error=error), status
+
+
+@dataset_bp.route("/dataset/cart", methods=["GET"])
+def cart():
+    """The files in the cart: to download together or, logged in, to build a dataset from."""
+    return render_template("dataset/cart.html", form=DataSetBuildForm(), files=cart_service.get_files(current_user))
+
+
+@dataset_bp.route("/dataset/cart", methods=["POST"])
+@login_required
+def build_dataset_from_cart():
+    files = cart_service.get_files(current_user)
+    form = DataSetBuildForm()
+    if not form.validate_on_submit():
+        return render_template("dataset/cart.html", form=form, files=files), 400
+
+    result = dataset_service.build_from_files(form, current_user, files)
+    if result["status"] == "error":
+        return render_template("dataset/cart.html", form=form, files=files, error=result["message"]), result["code"]
+
+    cart_service.clear(current_user)
+    doi = result["dataset"].ds_meta_data.dataset_doi
+    if result["status"] == "ok" and doi:
+        flash("Your dataset has been created and published.", "success")
+        return redirect(url_for("dataset.subdomain_index", doi=doi))
+    flash("Your dataset has been created, but it could not be published on Zenodo.", "warning")
+    return redirect(url_for("dataset.list_dataset"))
+
+
+@dataset_bp.route("/dataset/cart/add", methods=["POST"])
+def add_to_cart():
+    """Add files, or every file of a dataset. A JSON request (from explore) gets the result as JSON."""
+    if request.is_json:
+        data = request.get_json(silent=True) or {}
+        dataset = dataset_service.get_by_id(data.get("dataset_id")) if isinstance(data.get("dataset_id"), int) else None
+        if dataset is None:
+            return jsonify({"message": "Choose a dataset that exists.", "count": cart_service.count(current_user)}), 400
+        result = cart_service.add_dataset(current_user, dataset)
+        return jsonify({"message": result["message"], "count": result["count"]}), result["code"]
+
+    result = cart_service.add(current_user, request.form.getlist("file_ids", type=int))
+    flash(result["message"], "success" if result["status"] == "ok" else "danger")
+    # Back to the dataset page the files were picked on; only a path of this site.
+    back = request.form.get("next", "")
+    if not back.startswith("/") or back.startswith("//"):
+        back = url_for("dataset.cart")
+    return redirect(back)
+
+
+@dataset_bp.route("/dataset/cart/remove/<int:file_id>", methods=["POST"])
+def remove_from_cart(file_id):
+    cart_service.remove(current_user, file_id)
+    return redirect(url_for("dataset.cart"))
+
+
+@dataset_bp.route("/dataset/cart/clear", methods=["POST"])
+def clear_cart():
+    cart_service.clear(current_user)
+    return redirect(url_for("dataset.cart"))
+
+
+@dataset_bp.route("/dataset/cart/download", methods=["GET"])
+def download_cart():
+    """One ZIP with the files of the cart, a folder per source dataset. Each file's download is recorded."""
+    files = cart_service.get_files(current_user)
+    if not files:
+        flash("Your cart is empty.", "warning")
+        return redirect(url_for("dataset.cart"))
+
+    tmp_dir, zip_name = cart_service.build_archive(files)
+    cookie = request.cookies.get("file_download_cookie") or str(uuid.uuid4())
+    resp = make_response(send_from_directory(tmp_dir, zip_name, as_attachment=True, mimetype="application/zip"))
+    for file in files:
+        hubfile_download_record_service.record_download(current_user, file.id, cookie)
+    resp.set_cookie("file_download_cookie", cookie, max_age=60 * 60 * 24 * 365 * 2)
+    return resp
 
 
 @dataset_bp.route("/dataset/list", methods=["GET", "POST"])

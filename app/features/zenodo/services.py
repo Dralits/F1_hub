@@ -208,19 +208,19 @@ class ZenodoService(BaseService):
         if response.status_code != 204:
             raise Exception(f"Failed to delete file {file_id} from deposition {deposition_id}")
 
-    def publish_new_version(self, dataset: BaseDataset, deposition_id: int, feature_models, user=None) -> dict:
+    def publish_new_version(self, dataset: BaseDataset, deposition_id: int, files, user=None) -> dict:
         """Publish the dataset's current files as a new version of a deposition.
 
         This is what changing the files of a published dataset takes: a new
         version, with a new DOI under the same concept DOI. The draft starts
         with a copy of the previous version's files, which are replaced by
-        ``feature_models``. Returns the published version; its ``id`` and
+        ``files`` (hubfiles). Returns the published version; its ``id`` and
         ``doi`` are the new deposition id and DOI of the dataset.
         """
 
         def upload(draft_id):
-            for feature_model in feature_models:
-                self.upload_file(dataset, draft_id, feature_model, user=user)
+            for file in files:
+                self.upload_file(dataset, draft_id, file, user=user)
 
         return self._publish_new_version(dataset, deposition_id, upload)
 
@@ -248,11 +248,7 @@ class ZenodoService(BaseService):
         return self.publish_deposition(draft["id"])
 
     def upload_file(self, dataset: BaseDataset, deposition_id: int, file_obj: Hubfile, user=None) -> dict:
-        if isinstance(file_obj, Hubfile):
-            filename = file_obj.name
-        else:
-            filename = file_obj.fm_meta_data.uvl_filename
-
+        filename = file_obj.name
         user_id = current_user.id if user is None else user.id
         file_path = os.path.join(uploads_folder_name(), f"user_{str(user_id)}", f"dataset_{dataset.id}/", filename)
         return self.upload_file_from_path(deposition_id, filename, file_path)

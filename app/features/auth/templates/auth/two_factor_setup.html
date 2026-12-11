@@ -1,0 +1,41 @@
+{% extends "base_template.html" %}
+
+{% block title %}Enable two-factor authentication{% endblock %}
+
+{% block content %}
+
+<h1 class="h3 mb-3">Enable two-factor authentication</h1>
+
+{% include "auth/_flashes.html" %}
+
+<div class="row">
+    <div class="col-12 col-md-8 col-lg-6">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <p><b>1.</b> Scan this QR code with an authenticator app
+                   (Google Authenticator, Aegis, FreeOTP…).</p>
+                <div class="text-center mb-3">
+                    <img src="{{ qr_code }}" alt="QR code for the authenticator app" id="two_factor_qr"
+                         style="width: 220px; height: 220px;">
+                </div>
+                <p class="small text-muted">Can't scan it? Type this key in the app:
+                    <code id="two_factor_secret">{{ secret }}</code></p>
+
+                <p><b>2.</b> Type the 6-digit code the app shows to confirm.</p>
+                <form action="{{ url_for('auth.enable_two_factor') }}" method="post" novalidate>
+                    {{ form.hidden_tag() }}
+                    <div class="mb-3">
+                        {{ form.code.label(class="form-label") }}
+                        {{ form.code(class="form-control", placeholder="123456", autocomplete="one-time-code") }}
+                        {% for error in form.code.errors %}
+                        <span style="color: red;">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="submit">Enable</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

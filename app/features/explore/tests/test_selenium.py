@@ -25,13 +25,16 @@ from tests.selenium_support import close_driver, get_host_for_selenium_testing, 
 
 pytestmark = pytest.mark.e2e
 
-# Seeded development data. Every seeded dataset is synchronized, so all of
-# them are searchable.
+# Seeded development data, four UVL and three F1 datasets. Every seeded
+# dataset is synchronized, so all of them are searchable.
 SEEDED_DATASET_TITLES = {
     "Sample dataset 1",
     "Sample dataset 2",
     "Sample dataset 3",
     "Sample dataset 4",
+    "Europa 2024",
+    "Carreras nocturnas 2024",
+    "Carreras con lluvia 2024",
 }
 SEEDED_DATASET_COUNT = len(SEEDED_DATASET_TITLES)
 
@@ -90,8 +93,8 @@ def test_explore_page_offers_the_whole_search_form():
         assert driver.find_element(By.ID, "clear-filters").is_displayed()
 
         sorting = driver.find_elements(By.CSS_SELECTOR, 'input[name="sorting"]')
-        assert [option.get_attribute("value") for option in sorting] == ["newest", "oldest"]
-        assert sorting[0].is_selected(), "newest first should be the default sorting"
+        assert [option.get_attribute("value") for option in sorting] == ["relevance", "newest", "oldest"]
+        assert sorting[0].is_selected(), "best match first should be the default sorting"
     finally:
         close_driver(driver)
 

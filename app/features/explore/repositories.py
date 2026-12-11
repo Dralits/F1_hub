@@ -5,14 +5,23 @@ from splent_framework.repositories.BaseRepository import BaseRepository
 from sqlalchemy import or_
 
 from app.features.dataset.models import Author, BaseDataset, DSMetaData, PublicationType
-from app.features.featuremodel.models import FeatureModel, FMMetaData
+
+
+def _dataset_classes() -> list[type[BaseDataset]]:
+    """BaseDataset and every subclass mapped to a dataset type."""
+    return [mapper.class_ for mapper in BaseDataset.__mapper__.self_and_descendants]
 
 
 class ExploreRepository(BaseRepository):
     def __init__(self):
         super().__init__(BaseDataset)
 
-    def filter(self, query="", sorting="newest", publication_type="any", tags=[], **kwargs):
+    def get_by_ids(self, ids: list[int]) -> list[BaseDataset]:
+        """The datasets with these ids, in the same order. Ids no longer in the database are skipped."""
+        datasets = {dataset.id: dataset for dataset in self.model.query.filter(self.model.id.in_(ids))}
+        return [datasets[dataset_id] for dataset_id in ids if dataset_id in datasets]
+
+    def filter(self, query="", sorting="newest", publication_type="any", tags=[], dataset_type="any", **kwargs):
         normalized_query = unidecode.unidecode(query).lower()
         cleaned_query = re.sub(r'[,.":\'()\[\]^;!¡¿?]', "", normalized_query)
 
@@ -24,27 +33,23 @@ class ExploreRepository(BaseRepository):
             filters.append(Author.affiliation.ilike(f"%{word}%"))
             filters.append(Author.orcid.ilike(f"%{word}%"))
             filters.append(DSMetaData.tags.ilike(f"%{word}%"))
-            filters.append(FMMetaData.uvl_filename.ilike(f"%{word}%"))
-            filters.append(FMMetaData.title.ilike(f"%{word}%"))
-            filters.append(FMMetaData.description.ilike(f"%{word}%"))
-            filters.append(FMMetaData.publication_doi.ilike(f"%{word}%"))
-            filters.append(FMMetaData.tags.ilike(f"%{word}%"))
+            for dataset_class in _dataset_classes():
+                filters.extend(dataset_class.search_conditions(word))
 
         datasets = (
             self.model.query.join(BaseDataset.ds_meta_data)
             .join(DSMetaData.authors)
-            .outerjoin(FeatureModel, FeatureModel.data_set_id == BaseDataset.id)
-            .outerjoin(FMMetaData, FeatureModel.fm_meta_data_id == FMMetaData.id)
-            .filter(or_(*filters))
             .filter(DSMetaData.dataset_doi.isnot(None))
-            .filter(
-                or_(
-                    BaseDataset.dataset_type != "uvl",
-                    FeatureModel.id.isnot(None),
-                )
-            )
             .distinct()
         )
+        if filters:
+            datasets = datasets.filter(or_(*filters))
+        for dataset_class in _dataset_classes():
+            for condition in dataset_class.explore_conditions(kwargs):
+                datasets = datasets.filter(condition)
+
+        if dataset_type and dataset_type != "any":
+            datasets = datasets.filter(BaseDataset.dataset_type == dataset_type)
 
         if publication_type != "any":
             matching_type = None

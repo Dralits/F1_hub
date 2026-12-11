@@ -112,7 +112,7 @@ def test_feature_model_source_can_be_read_from_the_dataset_page():
             .text
         )
 
-        assert driver.find_element(By.ID, "fileViewerModalLabel").text.strip() == "Feature model view"
+        assert driver.find_element(By.ID, "fileViewerModalLabel").text.strip() == "File view"
         # A UVL model always opens with a features block and may add constraints.
         assert content.startswith("features")
         assert "mandatory" in content

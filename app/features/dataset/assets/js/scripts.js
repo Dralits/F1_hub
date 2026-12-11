@@ -208,7 +208,8 @@ var currentId = 0;
 
 
                     if (checked_orcid && checked_name) {
-                        fetch('/dataset/upload', {
+                        const uploadUrl = document.getElementById('upload_button').dataset.uploadUrl || '/dataset/upload';
+                        fetch(uploadUrl, {
                             method: 'POST',
                             body: formUploadData
                         })

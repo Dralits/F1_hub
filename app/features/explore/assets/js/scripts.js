@@ -30,21 +30,8 @@ function send_query() {
         // the search. When a control fires both, the abort guard collapses
         // them into a single repaint.
         ['input', 'change'].forEach(eventType => filter.addEventListener(eventType, () => {
-            const searchCriteria = {
-                query: document.querySelector('#query').value,
-                publication_type: document.querySelector('#publication_type').value,
-                sorting: document.querySelector('[name="sorting"]:checked').value,
-            };
-
-            // form.hidden_tag() only renders the token while CSRF protection is
-            // on; with WTF_CSRF_ENABLED off (TestingConfig, which the e2e job
-            // runs under) there is no #csrf_token and the search must still run.
-            const csrfInput = document.getElementById('csrf_token');
-            if (csrfInput) {
-                searchCriteria.csrf_token = csrfInput.value;
-            }
-
-            console.log(document.querySelector('#publication_type').value);
+            show_dataset_type_filters();
+            const searchCriteria = collect_search_criteria();
 
             if (inFlightController !== null) {
                 inFlightController.abort();
@@ -64,9 +51,10 @@ function send_query() {
 
                     console.log(data);
                     document.getElementById('results').innerHTML = '';
+                    render_facets(data.facets);
 
                     // results counter
-                    const resultCount = data.length;
+                    const resultCount = data.datasets.length;
                     const resultText = resultCount === 1 ? 'dataset' : 'datasets';
                     document.getElementById('results_number').textContent = `${resultCount} ${resultText} found`;
 
@@ -78,15 +66,18 @@ function send_query() {
                     }
 
 
-                    data.forEach(dataset => {
+                    data.datasets.forEach(dataset => {
+                        // With Elasticsearch, what matched the query comes with its words in <mark>.
+                        const highlight = dataset.highlight || {matches: []};
                         let card = document.createElement('div');
                         card.className = 'col-12';
                         card.innerHTML = `
                             <div class="card">
                                 <div class="card-body">
                                     <div class="d-flex align-items-center justify-content-between">
-                                        <h3><a href="${dataset.url}">${dataset.title}</a></h3>
+                                        <h3><a href="${dataset.url}">${highlight.title || dataset.title}</a></h3>
                                         <div>
+                                            <span class="badge bg-dark">${dataset.dataset_type_label}</span>
                                             <span class="badge bg-primary" style="cursor: pointer;" onclick="set_publication_type_as_query('${dataset.publication_type}')">${dataset.publication_type}</span>
                                         </div>
                                     </div>
@@ -100,7 +91,7 @@ function send_query() {
                                             </span>
                                         </div>
                                         <div class="col-md-8 col-12">
-                                            <p class="card-text">${dataset.description}</p>
+                                            <p class="card-text">${highlight.description || dataset.description}</p>
                                         </div>
 
                                     </div>
@@ -133,6 +124,17 @@ function send_query() {
 
                                     </div>
 
+                                    ${highlight.matches.map(match => `
+                                        <div class="row mb-2">
+                                            <div class="col-md-4 col-12">
+                                                <span class=" text-secondary">${match.label}</span>
+                                            </div>
+                                            <div class="col-md-8 col-12">
+                                                <p class="card-text">${match.fragments.join(' \u2026 ')}</p>
+                                            </div>
+                                        </div>
+                                    `).join('')}
+
                                     <div class="row">
 
                                         <div class="col-md-4 col-12">
@@ -145,6 +147,10 @@ function send_query() {
                                             <a href="/dataset/download/${dataset.id}" class="btn btn-outline-primary btn-sm" id="search" style="border-radius: 5px;">
                                                 Download (${dataset.total_size_in_human_format})
                                             </a>
+                                            <button type="button" class="btn btn-outline-primary btn-sm add-to-cart" style="border-radius: 5px;" onclick="add_dataset_to_cart(${dataset.id}, this)">
+                                                Add to cart
+                                            </button>
+                                            <span class="text-secondary ms-2 cart-message"></span>
                                         </div>
 
 
@@ -167,10 +173,99 @@ function send_query() {
     });
 }
 
+// Every named control of the filters is sent, except the filters of a dataset
+// type that is not the selected one. Without CSRF protection (TestingConfig)
+// there is no csrf_token input, and the search still runs.
+function collect_search_criteria() {
+    const selectedType = document.querySelector('#dataset_type').value;
+    const criteria = {};
+    document.querySelectorAll('#filters [name]').forEach(element => {
+        const typeFilters = element.closest('[data-dataset-type]');
+        if (typeFilters && typeFilters.dataset.datasetType !== selectedType) return;
+        if (element.type === 'radio') {
+            if (element.checked) criteria[element.name] = element.value;
+        } else if (element.type === 'checkbox') {
+            if (element.checked) criteria[element.name] = true;
+        } else {
+            criteria[element.name] = element.value;
+        }
+    });
+    Object.entries(selectedFacets).forEach(([name, value]) => criteria[name] = [value]);
+    return criteria;
+}
+
+// Facets of the Elasticsearch search: the results counted by tag, author,
+// publication type and year. Clicking a value narrows the results to it, and
+// clicking it again undoes that. The publication type is the select's value.
+const selectedFacets = {};
+const FACET_TITLES = {tags: 'Tags', authors: 'Authors', publication_type: 'Publication type', years: 'Year'};
+
+function render_facets(facets) {
+    const container = document.getElementById('facets');
+    container.innerHTML = '';
+    Object.entries(facets).forEach(([name, buckets]) => {
+        if (buckets.length === 0) return;
+        const select = name === 'publication_type' ? document.getElementById('publication_type') : null;
+        const group = document.createElement('div');
+        group.className = 'mb-2';
+        group.innerHTML = `<span class="text-secondary me-2">${FACET_TITLES[name]}</span>`;
+        buckets.forEach(bucket => {
+            const value = String(bucket.value);
+            const selected = select ? select.value === value : String(selectedFacets[name]) === value;
+            const option = select && Array.from(select.options).find(option => option.value === value);
+            const badge = document.createElement('span');
+            badge.className = selected ? 'badge bg-primary me-1' : 'badge bg-light text-dark border me-1';
+            badge.style.cursor = 'pointer';
+            badge.textContent = `${option ? option.text : value} (${bucket.count})`;
+            badge.addEventListener('click', () => {
+                if (select) {
+                    select.value = selected ? 'any' : value;
+                } else if (selected) {
+                    delete selectedFacets[name];
+                } else {
+                    selectedFacets[name] = bucket.value;
+                }
+                document.getElementById('query').dispatchEvent(new Event('input', {bubbles: true}));
+            });
+            group.appendChild(badge);
+        });
+        container.appendChild(group);
+    });
+}
+
+function show_dataset_type_filters() {
+    const selectedType = document.querySelector('#dataset_type').value;
+    document.querySelectorAll('#filters [data-dataset-type]').forEach(typeFilters => {
+        typeFilters.style.display = typeFilters.dataset.datasetType === selectedType ? '' : 'none';
+    });
+}
+
 function formatDate(dateString) {
     const options = {day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: 'numeric'};
     const date = new Date(dateString);
     return date.toLocaleString('en-US', options);
+}
+
+// Adds every file of a result to the cart, and updates the cart count of the
+// sidebar with the one the server answers.
+function add_dataset_to_cart(datasetId, button) {
+    const message = button.parentElement.querySelector('.cart-message');
+    fetch('/dataset/cart/add', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({dataset_id: datasetId}),
+    })
+        .then(response => response.json())
+        .then(data => {
+            message.textContent = data.message;
+            const count = document.getElementById('cart_count');
+            if (count !== null && data.count !== undefined) {
+                count.textContent = data.count;
+            }
+        })
+        .catch(() => {
+            message.textContent = 'The dataset could not be added to your cart.';
+        });
 }
 
 function set_tag_as_query(tagName) {
@@ -212,9 +307,20 @@ function clearFilters() {
     // Reset the sorting option
     let sortingOptions = document.querySelectorAll('[name="sorting"]');
     sortingOptions.forEach(option => {
-        option.checked = option.value == "newest"; // replace "default" with whatever your default value is
+        option.checked = option.value == "relevance"; // replace "default" with whatever your default value is
         // option.dispatchEvent(new Event('input', {bubbles: true}));
     });
+
+    // Reset the dataset type and the filters of each type
+    document.querySelector('#dataset_type').value = "any";
+    document.querySelectorAll('#filters [data-dataset-type] [name]').forEach(element => {
+        if (element.type === 'checkbox') {
+            element.checked = false;
+        } else {
+            element.value = "any";
+        }
+    });
+    Object.keys(selectedFacets).forEach(name => delete selectedFacets[name]);
 
     // Perform a new search with the reset filters
     queryInput.dispatchEvent(new Event('input', {bubbles: true}));

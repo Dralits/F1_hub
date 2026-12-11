@@ -172,6 +172,11 @@ category, message in messages %}
       {% endif %}
     </div>
 
+    {% if dataset.get_provenance() %} {% include "dataset/_provenance.html" %} {%
+    endif %} {% if dataset.ds_meta_data.dataset_doi and
+    dataset.ds_meta_data.deposition_id %} {% include "dataset/_cart_files.html" %}
+    {% endif %}
+
     <div class="card">
       <div class="card-body">
         <h3>Related publication</h3>
@@ -224,49 +229,7 @@ category, message in messages %}
   </div>
 
   <div class="col-xl-4 col-lg-12 col-md-12 col-sm-12">
-    {% if dataset.dataset_type == 'uvl' %} {% include "dataset/_uvl_models.html"
-    %} {% else %}
-    <div class="list-group">
-      <div class="list-group-item">
-        <div class="row">
-          <div class="col-12 d-flex justify-content-between align-items-center">
-            <h4 style="margin-bottom: 0px">Dataset files</h4>
-            <h4 style="margin-bottom: 0px">
-              <span class="badge bg-dark">{{ dataset.get_files_count() }}</span>
-            </h4>
-          </div>
-        </div>
-      </div>
-
-      {% for file in dataset.files() %}
-      <div class="list-group-item">
-        <div class="row">
-          <div class="col-8">
-            <i data-feather="file"></i> {{ file.name }}
-            <br />
-            <small class="text-muted">({{ file.get_formatted_size() }})</small>
-          </div>
-          <div class="col-4 text-end">
-            <button
-              onclick="viewFile('{{ file.id }}')"
-              class="btn btn-outline-secondary btn-sm"
-              style="border-radius: 5px"
-            >
-              <i data-feather="eye"></i> View
-            </button>
-            <a
-              href="{{ url_for('hubfile.download_file', file_id=file.id) }}"
-              class="btn btn-primary btn-sm"
-              style="border-radius: 5px"
-            >
-              <i data-feather="download"></i>
-            </a>
-          </div>
-        </div>
-      </div>
-      {% endfor %}
-    </div>
-    {% endif %}
+    {% include get_view_template(dataset.dataset_type) %}
 
     <a
       href="/dataset/download/{{ dataset.id }}"
@@ -300,10 +263,7 @@ category, message in messages %}
           align-items: center;
         "
       >
-        <h5 class="modal-title" id="fileViewerModalLabel">
-          {% if dataset.dataset_type == 'uvl' %}Feature model view{% else %}File
-          view{% endif %}
-        </h5>
+        <h5 class="modal-title" id="fileViewerModalLabel">File view</h5>
         <div>
           <a
             href="#"
@@ -371,44 +331,6 @@ category, message in messages %}
         modal.show();
       })
       .catch((error) => console.error("Error loading file:", error));
-  }
-
-  function checkUVL(file_id) {
-    const outputDiv = document.getElementById("check_" + file_id);
-    outputDiv.innerHTML = "";
-
-    fetch(`/flamapy/check_uvl/${file_id}`)
-      .then((response) => {
-        return response.json().then((data) => ({
-          status: response.status,
-          data,
-        }));
-      })
-      .then(({ status, data }) => {
-        if (status === 400) {
-          if (data.errors) {
-            outputDiv.innerHTML =
-              '<span class="badge badge-danger">Errors:</span>';
-            data.errors.forEach((error) => {
-              const errorElement = document.createElement("span");
-              errorElement.className = "badge badge-danger";
-              errorElement.textContent = error;
-              outputDiv.appendChild(errorElement);
-              outputDiv.appendChild(document.createElement("br"));
-            });
-          } else {
-            outputDiv.innerHTML = `<span class="badge badge-danger">Error: ${data.error}</span>`;
-          }
-        } else if (status === 200) {
-          outputDiv.innerHTML =
-            '<span class="badge badge-success">Valid Model</span>';
-        } else {
-          outputDiv.innerHTML = `<span class="badge badge-warning">Unexpected response status: ${status}</span>`;
-        }
-      })
-      .catch((error) => {
-        outputDiv.innerHTML = `<span class="badge badge-danger">An unexpected error occurred: ${error.message}</span>`;
-      });
   }
 
   function copyToClipboard() {
