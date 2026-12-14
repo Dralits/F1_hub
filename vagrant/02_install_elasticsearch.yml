@@ -1,0 +1,68 @@
+---
+# Elasticsearch, the search engine of the explorer (doc/elasticsearch.md).
+# About 1 GB of RAM with a 512 MB heap.
+- hosts: all
+  become: true
+
+  tasks:
+    - name: Add the Elastic signing key
+      get_url:
+        url: https://artifacts.elastic.co/GPG-KEY-elasticsearch
+        dest: /usr/share/keyrings/elastic.asc
+        mode: '0644'
+
+    - name: Add the Elastic 9.x APT repository
+      apt_repository:
+        repo: "deb [signed-by=/usr/share/keyrings/elastic.asc] https://artifacts.elastic.co/packages/9.x/apt stable main"
+        filename: elastic-9.x
+        state: present
+        update_cache: yes
+
+    - name: Install Elasticsearch
+      apt:
+        name: elasticsearch=9.3.0
+        state: present
+
+    # The package turns security and TLS on. This VM is for development: one node, without them.
+    - name: Configure a single node without security
+      copy:
+        dest: /etc/elasticsearch/elasticsearch.yml
+        content: |
+          path.data: /var/lib/elasticsearch
+          path.logs: /var/log/elasticsearch
+          discovery.type: single-node
+          xpack.security.enabled: false
+        owner: root
+        group: elasticsearch
+        mode: '0660'
+
+    - name: Limit the heap to 512 MB
+      copy:
+        dest: /etc/elasticsearch/jvm.options.d/heap.options
+        content: |
+          -Xms512m
+          -Xmx512m
+        owner: root
+        group: elasticsearch
+        mode: '0660'
+
+    # Elasticsearch does not start with the TLS passwords the package left in the keystore.
+    - name: Remove the TLS passwords from the keystore
+      shell: |
+        set -e
+        for key in xpack.security.http.ssl.keystore.secure_password \
+                   xpack.security.transport.ssl.keystore.secure_password \
+                   xpack.security.transport.ssl.truststore.secure_password; do
+          if /usr/share/elasticsearch/bin/elasticsearch-keystore list | grep -qx "$key"; then
+            /usr/share/elasticsearch/bin/elasticsearch-keystore remove "$key"
+          fi
+        done
+      args:
+        executable: /bin/bash
+
+    - name: Start Elasticsearch, now and on every boot
+      systemd:
+        name: elasticsearch
+        state: restarted
+        enabled: yes
+        daemon_reload: yes

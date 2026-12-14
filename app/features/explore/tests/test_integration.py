@@ -88,7 +88,7 @@ def test_search_returns_only_the_matching_datasets(test_app, test_client):
     _seed_corpus(test_app)
     response = test_client.post("/explore", json={"query": "alice"})
     assert response.status_code == 200
-    payload = response.get_json()
+    payload = response.get_json()["datasets"]
     assert [dataset["title"] for dataset in payload] == ["Smart Home"]
     assert [author["name"] for author in payload[0]["authors"]] == ["Alice Doe"]
     assert payload[0]["tags"] == ["iot", "home"]
@@ -98,7 +98,7 @@ def test_search_with_an_empty_payload_returns_every_dataset_newest_first(test_ap
     _seed_corpus(test_app)
     response = test_client.post("/explore", json={})
     assert response.status_code == 200
-    assert [dataset["title"] for dataset in response.get_json()] == [
+    assert [dataset["title"] for dataset in response.get_json()["datasets"]] == [
         "Home Banking",
         "Car Configurator",
         "Smart Home",
@@ -109,24 +109,24 @@ def test_search_honours_sorting_and_publication_type(test_app, test_client):
     _seed_corpus(test_app)
 
     oldest = test_client.post("/explore", json={"query": "home", "sorting": "oldest"})
-    assert [dataset["title"] for dataset in oldest.get_json()] == ["Smart Home", "Home Banking"]
+    assert [dataset["title"] for dataset in oldest.get_json()["datasets"]] == ["Smart Home", "Home Banking"]
 
     books = test_client.post("/explore", json={"query": "", "publication_type": "book"})
-    assert [dataset["title"] for dataset in books.get_json()] == ["Car Configurator"]
+    assert [dataset["title"] for dataset in books.get_json()["datasets"]] == ["Car Configurator"]
 
 
 def test_search_returns_an_empty_list_when_nothing_matches(test_app, test_client):
     _seed_corpus(test_app)
     response = test_client.post("/explore", json={"query": "nothingmatchesthis"})
     assert response.status_code == 200
-    assert response.get_json() == []
+    assert response.get_json()["datasets"] == []
 
 
 def test_search_without_a_json_body_behaves_like_an_unfiltered_search(test_app, test_client):
     _seed_corpus(test_app)
     response = test_client.post("/explore")
     assert response.status_code == 200
-    assert [dataset["title"] for dataset in response.get_json()] == [
+    assert [dataset["title"] for dataset in response.get_json()["datasets"]] == [
         "Home Banking",
         "Car Configurator",
         "Smart Home",

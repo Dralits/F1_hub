@@ -120,6 +120,22 @@ class BaseDataset(db.Model):
         """Conditions every result must meet, from the type's own explorer ``filters``."""
         return []
 
+    # The same hooks for the Elasticsearch index. Each type keeps its data under its own key ("uvl", "f1").
+
+    @classmethod
+    def search_text_fields(cls) -> dict:
+        """Fields of ``search_document()`` the text search reads: ``{field: (label, boost)}``."""
+        return {}
+
+    def search_document(self) -> dict:
+        """The type's own data for the index."""
+        return {}
+
+    @classmethod
+    def search_filters(cls, filters: dict) -> list[dict]:
+        """Elasticsearch filters for the type's own explorer ``filters``, as ``explore_conditions``."""
+        return []
+
     def files(self):
         return list(self.hubfiles)
 
@@ -249,6 +265,32 @@ class UVLDataset(BaseDataset):
 
         # A UVL dataset without feature models is not listed.
         return [or_(BaseDataset.dataset_type != "uvl", BaseDataset.id.in_(db.select(FeatureModel.data_set_id)))]
+
+    @classmethod
+    def search_text_fields(cls) -> dict:
+        return {
+            "uvl.models.title": ("Feature model", 1.5),
+            "uvl.models.filename": ("UVL file", 1.5),
+            "uvl.models.description": ("Feature model description", 1),
+            "uvl.models.tags": ("Feature model tag", 1),
+        }
+
+    def search_document(self) -> dict:
+        models = [fm.fm_meta_data for fm in self.feature_models if fm.fm_meta_data]
+        return {
+            "uvl": {
+                "models": [
+                    {"title": m.title, "filename": m.uvl_filename, "description": m.description, "tags": m.tags}
+                    for m in models
+                ]
+            }
+        }
+
+    @classmethod
+    def search_filters(cls, filters: dict) -> list[dict]:
+        # As in explore_conditions: a UVL dataset without feature models is not listed.
+        not_uvl = {"bool": {"must_not": {"term": {"dataset_type.keyword": "uvl"}}}}
+        return [{"bool": {"should": [not_uvl, {"exists": {"field": "uvl.models.filename"}}]}}]
 
     def files(self):
         hubfiles = getattr(self, "hubfiles", None)

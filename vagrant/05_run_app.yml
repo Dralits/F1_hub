@@ -15,6 +15,7 @@
       MARIADB_PASSWORD: "{{ mariadb_password }}"
       MARIADB_ROOT_PASSWORD: "{{ mariadb_root_password }}"
       WORKING_DIR: "{{ working_dir }}"
+      ELASTICSEARCH_URL: "http://localhost:9200"
 
   tasks:
 
@@ -26,6 +27,7 @@
         cd {{ working_dir }}
         flask db upgrade
         rosemary db:seed -y --reset
+        rosemary search:reindex
       args:
         executable: /bin/bash
       environment: "{{ common_environment }}"

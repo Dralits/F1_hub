@@ -16,6 +16,11 @@ class ExploreRepository(BaseRepository):
     def __init__(self):
         super().__init__(BaseDataset)
 
+    def get_by_ids(self, ids: list[int]) -> list[BaseDataset]:
+        """The datasets with these ids, in the same order. Ids no longer in the database are skipped."""
+        datasets = {dataset.id: dataset for dataset in self.model.query.filter(self.model.id.in_(ids))}
+        return [datasets[dataset_id] for dataset_id in ids if dataset_id in datasets]
+
     def filter(self, query="", sorting="newest", publication_type="any", tags=[], dataset_type="any", **kwargs):
         normalized_query = unidecode.unidecode(query).lower()
         cleaned_query = re.sub(r'[,.":\'()\[\]^;!¡¿?]', "", normalized_query)
